@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Five-Room Dungeon Generator</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --panel-2: #1a2340;
+      --text: #eef2ff;
+      --muted: #b2bddc;
+      --accent: #8b5cf6;
+      --accent-2: #22c55e;
+      --border: rgba(255,255,255,0.12);
+      --danger: #f97316;
+      --shadow: 0 16px 40px rgba(0,0,0,0.28);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #1a1740, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    h1 { margin: 0 0 8px; font-size: 2rem; }
+    .lede { color: var(--muted); margin: 0 0 24px; line-height: 1.5; }
+    .grid {
+      display: grid;
+      grid-template-columns: 350px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    .panel {
+      background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+    .panel h2 { margin: 0 0 14px; font-size: 1.05rem; }
+    .controls { display: grid; gap: 14px; }
+    .field { display: grid; gap: 6px; }
+    .field label { font-size: 0.9rem; color: var(--muted); }
+    input, select, textarea, button { font: inherit; }
+    input, select {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 11px 14px;
+      cursor: pointer;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+    }
+    button.secondary { background: #334155; }
+    button.success { background: var(--accent-2); }
+    button.warning { background: var(--danger); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .result-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .meta { color: var(--muted); font-size: 0.92rem; }
+    .output { display: grid; gap: 16px; }
+    .card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .card-head {
+      padding: 14px 16px;
+      background: rgba(255,255,255,0.04);
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+    }
+    pre {
+      margin: 0;
+      padding: 16px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.5;
+      color: #e9edff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92rem;
+    }
+    .hint { color: var(--muted); font-size: 0.84rem; line-height: 1.45; }
+    .empty {
+      padding: 28px;
+      text-align: center;
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+      background: rgba(255,255,255,0.02);
+    }
+    .pill {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      background: rgba(139, 92, 246, 0.18);
+      color: #ddd6fe;
+      border: 1px solid rgba(139, 92, 246, 0.32);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+    }
+    @media (max-width: 950px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Five-Room Dungeon Generator</h1>
+    <p class="lede">Standalone browser port of the uploaded Python generator. It keeps the same room structure, output fields, text formatting, JSON export, and CSV export, but runs entirely in JavaScript with no Pyodide or server dependency.</p>
+
+    <div class="grid">
+      <section class="panel">
+        <h2>Generator Controls</h2>
+        <div class="controls">
+          <div class="row">
+            <div class="field">
+              <label for="count">Dungeon count</label>
+              <input id="count" type="number" min="1" max="100" value="1" />
+            </div>
+            <div class="field">
+              <label for="level">Fixed level</label>
+              <input id="level" type="number" min="1" max="20" placeholder="Random 1–20" />
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="seed">Seed</label>
+              <input id="seed" type="number" placeholder="Leave blank for fresh randomness" />
+            </div>
+            <div class="field">
+              <label for="view">View</label>
+              <select id="view">
+                <option value="text">Formatted text</option>
+                <option value="json">JSON</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="motif">Motif</label>
+            <input id="motif" type="text" value="Arcane" />
+          </div>
+
+          <div class="buttons">
+            <button id="generateBtn">Generate</button>
+            <button id="downloadTextBtn" class="secondary" disabled>Download text</button>
+            <button id="downloadJsonBtn" class="secondary" disabled>Download JSON</button>
+            <button id="downloadCsvBtn" class="success" disabled>Download CSV</button>
+          </div>
+
+          <div class="hint">
+            Seeded runs are reproducible within this HTML version. Leaving the seed blank creates a fresh run each time.
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="result-toolbar">
+          <div>
+            <h2 style="margin:0 0 6px;">Output</h2>
+            <div id="meta" class="meta">No dungeons generated yet.</div>
+          </div>
+          <div class="pill" id="summaryPill">Ready</div>
+        </div>
+        <div id="output" class="output">
+          <div class="empty">Choose your settings and click <strong>Generate</strong>.</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    function capitalize(text) {
+      return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+    }
+
+    function sentence_join(...parts) {
+      return parts
+        .map((p) => (p ?? ""))
+        .filter((p) => String(p).trim())
+        .map((p) => String(p).trim())
+        .join(" ");
+    }
+
+    function maybe(rng, chance, text) {
+      return rng.random() < chance ? text : "";
+    }
+
+    function lower_first(text) {
+      return text ? text.slice(0, 1).toLowerCase() + text.slice(1) : text;
+    }
+
+    function choose(rng, values) {
+      const arr = Array.from(values);
+      return rng.choice(arr);
+    }
+
+    function choose_distinct(rng, values, count) {
+      count = Math.max(0, Math.min(count, values.length));
+      return rng.sample(Array.from(values), count);
+    }
+
+    function choose_weighted(rng, templates) {
+      const total = templates.reduce((sum, t) => sum + t.weight, 0);
+      const roll = rng.uniform(0, total);
+      let upto = 0;
+      for (const template of templates) {
+        upto += template.weight;
+        if (roll <= upto) return template.builder(rng);
+      }
+      return templates[templates.length - 1].builder(rng);
+    }
+
+    function choose_weighted_hook(rng, ctx, templates) {
+      const total = templates.reduce((sum, t) => sum + t.weight, 0);
+      const roll = rng.uniform(0, total);
+      let upto = 0;
+      for (const template of templates) {
+        upto += template.weight;
+        if (roll <= upto) return template.builder(ctx, rng);
+      }
+      return templates[templates.length - 1].builder(ctx, rng);
+    }
+
+    function range(n) {
+      return { length: Math.max(0, Number(n) || 0) };
+    }
+
+    class RNG {
+      constructor(seed) {
+        const fallback = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+        this.seed = Number.isFinite(seed) ? (seed >>> 0) : fallback;
+      }
+      next() {
+        this.seed = (1664525 * this.seed + 1013904223) >>> 0;
+        return this.seed / 4294967296;
+      }
+      random() {
+        return this.next();
+      }
+      uniform(a, b) {
+        return a + (b - a) * this.random();
+      }
+      randint(a, b) {
+        return Math.floor(this.random() * (b - a + 1)) + a;
+      }
+      choice(arr) {
+        return arr[Math.floor(this.random() * arr.length)];
+      }
+      sample(arr, count) {
+        const pool = arr.slice();
+        const out = [];
+        const limit = Math.min(count, pool.length);
+        for (let i = 0; i < limit; i++) {
+          const index = Math.floor(this.random() * pool.length);
+          out.push(pool.splice(index, 1)[0]);
+        }
+        return out;
+      }
+    }
+
+const DUNGEON_ADJECTIVES = ["Secret", "Shrouded", "Twisted", "Gloaming", "Hidden", "Nameless", "Forbidden", "Glass", "Moonlit", "Clockwork", "Whispering", "Starless"];
+
+const DUNGEON_NOUNS = ["Labyrinth", "Sanctum", "Vault", "Spiral", "Tower", "Archive", "Crypt", "Catacomb", "Maze", "Observatory", "Foundry", "Refuge"];
+
+const VILLAINS = ["Arazhul", "Velastra", "Khalet", "Morvane", "Nerissa", "Gorthul", "Ilyra", "Thamior", "Zorath", "Sethra", "Ulmar", "Vael"];
+
+const DOMAINS = ["the Eclipse", "the Ninth Gate", "Shattered Stars", "Ash", "Glass", "the Hollow Moon", "the Deep Library", "Storms", "Broken Time", "Cinders", "the North Wind", "Iron Dreams"];
+
+const CREATOR_ADJECTIVES = ["mad", "insane", "ancient", "paranoid", "brilliant", "fallen"];
+
+const CREATOR_CLASSES = ["wizard", "sorcerer", "lich", "mage", "occultist"];
+
+const MEPHITS = ["dust mephit", "ice mephit", "steam mephit", "magma mephit", "mud mephit"];
+
+const CULT_ADJECTIVES = ["whispering", "hooded", "pallid", "sleepless", "fanatical"];
+
+const STATUE_FIGURES = ["queen", "king", "dwarf hero", "elven maiden", "warrior", "saint", "archmage"];
+
+const STATUE_MATERIALS = ["marble", "granite", "obsidian", "jade", "bronze", "porphyry"];
+
+const TIME_CONDITIONS = ["when the full moon rises", "when the full moon sets", "at dawn on a new moon", "at dusk on a new moon", "during a blood moon", "during a solar eclipse", "when the sun's first light strikes the lintel", "when moonlight falls across the threshold"];
+
+const REQUIREMENTS = ["a specific song", "a brief ceremony", "a password phrase", "an arcane incantation", "a holy symbol", "a key of worked silver", "a single true name", "a crowned ring", "a medallion of office", "a lantern lit with blue flame", "a blooded dagger"];
+
+const CLUES = ["A chalk scrawl on the wall reads, \"Knight to King's Pawn.\"", "Someone has scratched the word \"knock\" into the stone beside the door.", "A graffiti warning reads, \"What is the weight of a riddle?\"", "A silver mirror hangs crooked on one wall.", "A moonstone set in the mortar pulses every three seconds.", "A shredded arcane leather bag lies in one corner.", "A fading warning says, \"Touch the stone.\"", "A charcoal note reads, \"Red after black, green before the last.\"", "A hurried hand has written, \"Die quickly.\""];
+
+const DIRECTIONS = ["north", "south", "east", "west"];
+
+const MATERIALS = ["obsidian", "green marble", "black iron", "porphyry", "white stone", "smoked glass"];
+
+const BOX_MATERIALS = ["brass", "silver", "ivory", "iron", "lacquered wood", "blue stone"];
+
+const DRAGONS = ["white dragon", "green dragon"];
+
+const RITUAL_SCENES = ["a botched cult ritual", "a wizard's laboratory frozen mid-explosion", "a belltower full of silent undead", "a hall of cracked hourglasses", "a room of vats growing malformed bodies", "an audience chamber crowded with kneeling ghosts"];
+
+const BOOK_TYPES = ["spellbooks", "atlases", "bestiaries", "ledgers", "scroll cases", "grimoires"];
+
+const MEMORY_LOSSES = ["a character ability", "a skill proficiency", "a known spell", "a language", "a weapon mastery", "a tool proficiency"];
+
+const DOOR_VOICES = ["pleading", "angry", "childlike", "scholarly", "mocking", "weary"];
+
+const MAGICAL_ITEMS = ["a wand of web", "boots of levitation", "a cloak of protection", "a ring of mind shielding", "a staff of thunderwave", "a periapt of wound closure", "a crystal that stores one spell"];
+
+const POTION_TYPES = ["healing", "greater healing", "heroism", "mind reading", "climbing", "gaseous form", "fire breath", "resistance", "water breathing"];
+
+const SCROLL_TYPES = ["arcane", "divine"];
+
+const BLESSINGS = ["their maximum hit points increase permanently by 5", "they become immune to disease", "they become immune to poison for a year and a day", "they age only one year for every ten that pass", "they can cast feather fall once per day for the next month"];
+
+const FATE_BOONS = ["automatically succeed on one ability check", "cause one attack that hits them to miss instead", "reroll one failed attack roll", "ignore the effect of one spell that targets them", "teleport up to a mile to a place they can clearly picture"];
+
+const MONSTERS = ["animated armor", "quasit", "imp", "rust monster", "harpy", "darkmantle", "cockatrice"];
+
+const CULTISTS = ["orc", "kobold", "hobgoblin", "goblin", "kuo-toa", "grimlock"];
+
+const IDOLS = ["serpent idol", "demon idol", "winged idol", "faceless idol"];
+
+const RITUAL_GEOMETRY = ["columns", "trilithons", "obelisks", "arches"];
+
+const SMALL_ANIMALS = ["mouse", "rat", "lizard"];
+
+const METALS = ["gold", "silver", "copper", "lead", "iron", "electrum"];
+
+const GEMS = ["ruby", "sapphire", "emerald", "opal", "diamond", "amber"];
+
+const PLANES = ["the Elemental Plane of Air", "the Elemental Plane of Earth", "the Astral Plane", "the Shadowfell"];
+
+const QUEST_COMPONENTS = ["a star-metal ingot", "the tooth of a living basilisk", "water from a moonlit spring", "ash from a phoenix nest", "a saint's unbroken vow written on vellum", "a dragon scale freely given"];
+
+const ANSWERS = ["silence", "time", "memory", "a promise", "an echo", "a shadow"];
+
+const QUESTIONS = ["What is the weight of a riddle?", "What can be broken without being held?", "What walks forward but arrives in the past?", "What is yours, but is most often used by others?"];
+
+const ARCANE_ARTIFACTS = ["the Prism of Seven Doors", "the Index of Unwritten Spells", "the Emberglass Key", "the Hourwheel Lens", "the Lantern of Returning Names", "the Mirror of Last Chances", "the Null Sigil", "the Star-Iron Athame"];
+
+const ARCANE_SCHEMES = ["finish a ritual that edits the memories of a nearby town", "open a breach and bargain with something patient on the far side", "overwrite a rival's soul with a perfected duplicate", "turn a failed experiment into an obedient guardian", "steal a prophecy before it can be spoken aloud", "bind a fragment of tomorrow inside a mortal vessel"];
+
+const ESCALATIONS = ["every loud mistake strengthens the final chamber's wards", "every ten minutes the dungeon shifts and seals one explored route", "each failed solution feeds the villain one more pulse of stolen power", "whenever blood is spilled, unstable glyphs awaken elsewhere in the complex", "the central ritual advances every time the party takes a short rest here"];
+
+const DUNGEON_SECRETS = ["the dungeon was built to contain a magical disaster, not create one", "the apparent villain is trying to stop a worse intelligence bound below", "the deepest wards are powered by a willing sacrifice who now wants release", "the whole complex is a final exam that was never meant to turn lethal", "the treasure chamber is also the emergency shutoff for the dungeon"];
+
+const DUNGEON_TWISTS = ["gravity turns ninety degrees whenever a key rune is broken", "spoken magic leaves glowing afterimages that reveal hidden truths", "time stutters for a breath whenever a puzzle is solved incorrectly", "mirrors in the dungeon show the next mistake before it happens", "the rooms quietly rewrite themselves to punish brute-force solutions"];
+
+const DUNGEON_OBJECTIVES = ["break the focus powering the ritual instead of simply defeating its guardian", "rescue the bound mage whose life is anchoring the wards", "reprogram the sigils so the dungeon collapses safely behind the party", "steal the keystone artifact before the villain can speak its true name", "seal the planar leak before the whole site tears open"];
+
+const DUNGEON_SENSORY = ["ozone, old vellum, and cold candle smoke", "silver dust drifting like snow in still air", "quiet whispers that seem to come from behind the walls", "a low chime that answers every footstep a second late", "hair-raising static and the scent of rain on stone"];
+
+const DUNGEON_NPCS = ["a frightened apprentice trapped in magical stasis", "a rival treasure-hunter who knows one of the passwords", "a guilty ghost librarian desperate to fix what went wrong", "a sentient familiar that wants a new master, not a dead one", "an exhausted captive whose dreams are powering the wards"];
+
+const DUNGEON_REVELATIONS = ["the dungeon's master expected intruders and left tests meant to recruit them", "the best treasure here is knowledge, and using it will create a new enemy", "the final guardian has been choosing who lives and dies for years", "the catastrophe that destroyed the place can still be prevented elsewhere", "someone outside the dungeon paid to keep this secret buried"];
+
+const REWARD_TIES = ["the reward points directly toward a second site, ally, or enemy who now knows the party's names", "claiming the prize marks its bearer in moonlight whenever powerful magic is near", "the treasure is useful immediately, but a former owner will come looking for it", "the biggest payoff is a faction favor if the party returns proof of what happened here", "one item here is clearly the missing component from a larger legendary set"];
+
+const FAMILIARS = ["owl familiar", "cat familiar", "raven familiar", "weasel familiar", "clockwork homunculus"];
+
+const SCHOOLS = ["abjuration", "conjuration", "divination", "enchantment", "evocation", "illusion", "necromancy", "transmutation"];
+
+const CLOCK_TONES = ["bronze", "silver", "opal", "amethyst"];
+
+const SCHOLARLY_NPCS = ["lecturer", "apprentice", "librarian", "scribe", "astrologer", "thaumaturge"];
+
+const THEMES = ["mirrors, promises, and reflected selves", "burial rites, inheritance, and the unpaid dead", "clockwork law, missing records, and bureaucratic magic", "failed apprenticeships, stolen notes, and dangerous improvisation", "astral omens, false prophecies, and doors that open at the wrong hour", "containment sigils, patient monsters, and mercy mistaken for weakness"];
+
+const DUNGEON_ORIGINS = ["was once a hidden examination site for reckless arcanists", "began as a sealed observatory built to watch a bad star", "was originally a reliquary where dangerous miracles were cataloged rather than worshiped", "served as an emergency archive for spells too useful to destroy and too risky to teach", "was raised as a prison for one impossible witness", "started as a sanctuary for apprentices who learned too much too young"];
+
+const PATRONS = ["a sleepless abbess with ink-stained hands", "a guild factor who smiles too quickly", "the last surviving custodian of the site", "a noble heir desperate to keep an old scandal buried", "a village speaker whose people have begun dreaming the same dream", "a rival mage who would rather hire heroes than step inside again"];
+
+const WHY_NOWS = ["the seals have started failing in visible ways", "someone has begun using the dungeon's old routes from the inside", "a recent storm exposed an entrance thought lost for centuries", "the artifact within has started answering distant divinations", "several locals vanished after following strange lights toward the site", "tomorrow's celestial alignment will make the final chamber far more dangerous"];
+
+const APPROACHES = ["weatherworn warning stones with names carefully chiseled off", "a line of votive candles that keeps relighting itself in the wind", "recent footprints that stop where the dust remains undisturbed", "offerings left by locals trying to appease, not honor, what lies below", "a half-collapsed expedition camp proving someone else came here first", "bronze chimes that answer each footstep one beat too late"];
+
+const RUMORS = ["the first treasure found here is never the real prize", "the place judges motives as harshly as trespass", "the original villain may have been the jailer, not the threat", "any vow spoken at the threshold carries farther inside than intended", "the safest-looking route is the one the dungeon expects intruders to choose", "someone inside still believes their orders are valid"];
+
+const FAILURE_COSTS = ["the nearby settlement loses another night of memory", "a bound intelligence beneath the site gets one step closer to waking", "a patron outside gains time to turn today's rescue into tomorrow's cover-up", "the villain secures the authority to decide who enters and who leaves alive", "the planar leak grows large enough to poison the surrounding land", "the captives powering the wards may not survive another cycle"];
+
+const HARD_QUESTIONS = ["whether the place should be destroyed or inherited", "whether truth matters more than immediate safety", "whether mercy toward one prisoner dooms everyone else", "whether the reward belongs to the living, the dead, or the state", "whether the party is here to save a victim or seize an opportunity", "whether leaving with the treasure is actually the same thing as winning"];
+
+const ROOM0_COMPLICATIONS = ["A rival expedition is already somewhere inside, forcing the party to move faster than they would like.", "The locals know pieces of the story, but fear, pride, or guilt keeps them from telling it straight.", "Even before the entrance is opened, the dungeon is testing how the party treats witnesses, servants, and omens.", "The wrong patron would be thrilled if the heroes cleared the place and never realized what they really found.", "Someone outside is counting on the party to solve the problem quietly, before the authorities ask better questions.", "The approach rewards caution and respect; acting like raiders makes the first room significantly harder."];
+
+const ROOM0_PROMISES = ["Use the hook to signal that this is a place of judgment, not just containment.", "Play up the sense that each room is a test of motive as much as skill.", "Let the opening scene promise that the dungeon remembers old loyalties and old insults.", "Frame the expedition as a race between understanding the site and merely surviving it.", "Even before Room 1, foreshadow that victory here will come with ownership, obligation, or blame.", "Present the dungeon as a place that can still be negotiated with, if the party notices how it wants to be addressed."];
+
+const TAVERN_ADJECTIVES = ["Slippery", "Frozen", "Golden", "Silver", "Grand", "Stout", "Green", "Shining", "Royal", "Purple", "Red", "Blue", "Black", "White", "Whispering", "Brooding", "Dancing", "Ghostly", "Sad", "Marble"];
+
+const TAVERN_NOUNS = ["Eel", "Boar", "Maiden", "Oak", "Unicorn", "Lion", "Dragon", "Bull", "Court", "Goose", "Horse", "Griffin", "Tower", "Knight", "Serpent", "Barrel", "Table", "Stone", "Goat", "King"];
+
+const SETTLEMENT_NAMES = ["Abingdon", "Acle", "Aylesbury", "Bakewell", "Banbury", "Caistor", "Cullompton", "Dagenham", "Dulverton", "Exmouth", "Fairford", "Frome", "Gainsborough", "Hadleigh", "Hythe", "Ivybridge", "Jarrow", "Keighley", "Langport", "Nuneaton", "Oundle", "Pudsey", "Radstock", "Rye", "Saffron Walden", "Tadcaster", "Tynemouth", "Ventnor", "Wadebridge", "Yeovil"];
+
+const SETTLEMENT_PREFIXES = ["Aber", "Ast", "Auch", "Auchen", "Caer", "Cul", "Cwm", "Dal", "Dinas", "Drum", "Dun", "Fin", "Inver", "Kil", "Kirk", "Lan", "Llan", "Llyn", "Nant", "Pen", "Porth", "Strath", "Tre", "Win"];
+
+const SETTLEMENT_SUFFIXES = ["ay", "ey", "bury", "borough", "burgh", "by", "dale", "dean", "den", "field", "firth", "ham", "leigh", "mouth", "ness", "pool", "port", "stead", "wick", "worth", "worthy", "wyke"];
+
+const EASTERN_PREFIXES = ["Bei", "Xi", "He", "Jiang", "Zhong", "Hu", "Qing", "Dong", "Nan", "Li", "Wang", "Yang"];
+
+const EASTERN_SUFFIXES = ["an", "dao", "men", "cheng", "chuan", "du", "lin", "shan", "yang"];
+
+const LOCAL_RESOURCE_WEIGHTS = ["vegetables", "vegetables", "vegetables", "animals", "animals", "minerals"];
+
+const LOCAL_RECENT_EVENTS = ["major positive swing", "minor positive swing", "minor positive swing", "uneasy calm", "uneasy calm", "neutral lull", "minor setback", "minor setback", "major setback", "local disaster"];
+
+const ADVENTURE_GOALS = ["Capture", "Retrieve", "Defeat", "Discover", "Destroy", "Escape", "Find", "Negotiate", "Obtain", "Protect", "Rescue", "Survive"];
+
+const SIDE_QUESTS = ["find a specific item rumored to be in the area", "retrieve a stolen item in the villain's possession", "receive information from an NPC in the area", "rescue a captive", "discover the fate of a missing NPC", "slay a specific monster", "discover the origin of a strange phenomenon in the area", "secure the aid of a character or creature in the area"];
+
+const WORLD_EVENTS = ["Rise of a leader or an era", "Fall of a leader or an era", "Cataclysmic disaster", "Assault or invasion", "Rebellion, revolution, or overthrow", "Extinction or depletion", "New organization", "Discovery, expansion, or invention", "Prediction, omen, or prophecy", "Myth made newly relevant"];
+
+const ADVENTURE_THREATS = ["A king", "A goblin tribe", "A dark witch", "A lich", "A zombie army", "A giant death worm"];
+
+const ADVENTURE_WANTS = ["wants to destroy or corrupt", "wants to steal or capture", "wants to merge with", "wants to protect or empower", "wants to create", "wants to occupy"];
+
+const ADVENTURE_TARGETS = ["the queen", "the giant crystal", "the giant keep", "the dwarf ruins", "the sword of scrolls", "the demon portal"];
+
+const ADVENTURE_OUTCOMES = ["which will destroy the kingdom", "which will raise the dead", "which will enslave the elves", "which will start a war", "which will rip a hole in time", "which may fix everything for the wrong people"];
+
+const DUNGEON_STOCKING = ["Monster with Treasure", "Monster", "Trap", "Special", "Empty with Treasure", "Empty"];
+
+const ROOM_FUNCTIONS = ["public assembly", "containment and imprisonment", "pleasure and relaxation", "general function", "war and conflict", "deities and worship", "learning and knowledge", "specific utility"];
+
+const NPC_PERSONALITIES = ["Cranky", "Jock", "Lazy", "Peppy", "Smug", "Snooty", "Sweet"];
+
+const NPC_MOTIVATIONS = ["Altruism", "Avarice", "Cursed obligation", "Discovery", "Envy", "Faith", "Fame", "Family", "Freedom", "Glory", "Honor", "Joy", "Love", "Power", "Pride", "Respect", "Revenge", "Survival", "Wealth"];
+
+const NPC_EXPERTISE = ["Physical", "Subterfuge", "Knowledge", "Communication", "Survival"];
+
+const NPC_SOCIAL_ROLES = ["productivity", "productivity", "productivity", "military", "military", "sovereignty"];
+
+const NPC_PHYSICAL_QUIRKS = ["missing eye", "missing ear", "marked nose", "odd mouth", "ornamented hands", "remarkable hair", "beautiful beard", "larger hand", "smaller foot", "marked arms", "remarkable eyes", "habitual smile"];
+
+const NPC_PERSONALITY_QUIRK_INTENSITY = ["great lack of", "lack of", "abundance of", "great abundance of"];
+
+const NPC_PERSONALITY_QUIRK_TRAITS = ["pride", "bravery", "courage", "curiosity", "loyalty", "honesty", "diligence", "temper", "independence", "confidence", "appetite", "wisdom", "charisma", "intelligence", "talkativeness", "cleanliness"];
+
+const NPC_ROLES = ["custodian", "scribe", "porter", "retired delver", "watch-captain", "novice priest", "concierge spirit"];
+
+const NPC_FORENAMES = ["Ada", "Bren", "Caro", "Dain", "Edda", "Fen", "Galen", "Hera", "Ivo", "Jora", "Kest", "Lysa", "Mira", "Niall", "Oren", "Pella", "Quill", "Rhea", "Soren", "Tamsin"];
+
+const NPC_SURNAMES = ["Ashdown", "Blackglass", "Cinder", "Dunmere", "Fenwick", "Greylatch", "Hallow", "Irongate", "Kestrel", "Mourn", "North", "Pell", "Quarry", "Rook", "Stone", "Vale", "Ward", "Yarrow"];
+
+const POCKET_LOOT = ["a cheap key stamped with a forgotten guild mark", "a promissory note to a nervous moneychanger", "an explicit love letter that could embarrass someone important", "a bent copper piece wrapped with a map fragment", "a brass ring that never tarnishes", "a diary written in a language the party does not know", "a tiny mechanical crab that moves only when unobserved", "a crystal shard that glows faintly in moonlight", "a set of bone dice marked with a skull on the high face", "a folded invitation to a noble ball in the nearby settlement", "a mummified goblin hand tied to a strip of silk", "a small idol that causes unsettling dreams when slept beside"];
+
+const ALT_TREASURE_CURIOS = ["exotic perfumes", "rare spices", "valuable furs", "silk and other fabrics", "several rare books", "an ancient idol", "maps of unknown lands", "seed pods for rare flowers", "delicate glassworks", "a bag of glass eyes", "a richly decorated lantern", "a fallen meteor", "rare mineral specimens", "an eerie portrait", "beautiful tapestries", "a telescope", "a clockwork doll", "a music box", "diviners' runes or bones", "a large crystal prism", "a lord and lady's wedding bands", "fireworks", "a handbell", "fine burial shrouds", "puppets"];
+
+const ART_TREASURES = ["a gold dragon comb with a red garnet eye", "a fire opal pendant on a fine gold chain", "an old masterpiece painting", "an embroidered silk mantle with numerous moonstones", "a golden circlet with four aquamarines", "a jeweled gold crown", "a gold cup set with emeralds", "a carved harp of exotic wood with ivory inlay and zircon gems", "a gold music box"];
+
+const GEM_TREASURES = ["banded agate", "eye agate", "moss agate", "azurite", "blue quartz", "hematite", "lapis lazuli", "malachite", "obsidian", "rhodochrosite", "freshwater pearl", "bloodstone", "carnelian", "citrine", "jasper", "moonstone", "onyx", "rock crystal", "sardonyx", "star rose quartz", "zircon"];
+
+const TRICK_OBJECTS = ["altar", "aquarium", "arch", "bookcase", "bridge", "ceiling", "container", "corpse", "door", "force field", "fountain", "idol", "illusion", "machine", "mirror", "mosaic", "painting", "pedestal", "pillar", "pool", "room", "stairway", "statue", "tapestry", "wall", "well"];
+
+const TRICK_EFFECTS = ["ages or makes younger", "asks a riddle", "attacks", "casts lightning", "casts sleep", "curses", "dispenses fake treasure", "dispenses real treasure", "distorts the room's dimensions", "gives a map to the exit", "gives a map to a random location", "grants or reverses a wish", "hovers", "is invisible", "lowers a random stat", "part missing", "polymorphs a character", "raises a random stat", "reverses gravity", "steals", "suspends animation", "swaps bodies", "talks in rhyme or nonsense", "teleports", "transforms into a creature", "yells and screams"];
+
+const TRAP_FAMILIES = ["a pit or spike drop", "a ranged dart battery", "a descending blade", "a crushing block", "a stored spell burst", "an alchemical spray", "a cage drop", "a patch of ball bearings", "a shifting-room reset", "a teleporter fail-safe"];
+
+const ROOM0_TEMPLATES = [{weight: 30, builder: room0_briefing}, {weight: 22, builder: room0_tavern_briefing}, {weight: 26, builder: room0_survivor_warning}, {weight: 22, builder: room0_omen}, {weight: 18, builder: room0_competing_claims}];
+
+const ROOM1_TEMPLATES = [{weight: 14, builder: room1_phantasmal_eyes}, {weight: 14, builder: room1_air_symbol}, {weight: 12, builder: room1_gateway}, {weight: 12, builder: room1_gold_dragon}, {weight: 12, builder: room1_time_gate}, {weight: 12, builder: room1_requirement_gate}, {weight: 12, builder: room1_mad_wizard_guardian}, {weight: 12, builder: room1_statue_sword}, {weight: 12, builder: room1_mirror_oath}, {weight: 11, builder: room1_apprentice_ghost}, {weight: 11, builder: room1_spellstorm_checkpoint}, {weight: 10, builder: room1_constellation_lock}, {weight: 11, builder: room1_customs_officer}, {weight: 10, builder: room1_funeral_offer}, {weight: 10, builder: room1_shadow_threshold}, {weight: 9, builder: room1_refugee_barricade}];
+
+const ROOM2_TEMPLATES = [{weight: 74, builder: room2_locked_sphinx}, {weight: 48, builder: room2_hero_ghost_ritual}, {weight: 44, builder: room2_scroll_from_elsewhere}, {weight: 42, builder: room2_cure_the_madman}, {weight: 40, builder: room2_concierge_audience}, {weight: 38, builder: room2_snake_fire_path}, {weight: 70, builder: room2_locked_acid}, {weight: 66, builder: room2_locked_monks}, {weight: 64, builder: room2_locked_hag_box}, {weight: 63, builder: room2_locked_scale}, {weight: 57, builder: room2_locked_gemcups}, {weight: 74, builder: room2_chasm_runes}, {weight: 49, builder: room2_chasm_earthmotes}, {weight: 68, builder: room2_tiny_doors}, {weight: 67, builder: room2_force_maze}, {weight: 66, builder: room2_mosaic_time}, {weight: 65, builder: room2_darkness_labels}, {weight: 61, builder: room2_every_third_word}, {weight: 55, builder: room2_chess_floor}, {weight: 45, builder: room2_backwards_loop}, {weight: 63, builder: room2_living_blackboard}, {weight: 62, builder: room2_argumentative_door}, {weight: 60, builder: room2_spell_conductors}, {weight: 58, builder: room2_portal_balance}, {weight: 56, builder: room2_crime_scene_latch}, {weight: 54, builder: room2_rank_not_password}, {weight: 53, builder: room2_funeral_meter}, {weight: 52, builder: room2_mirror_pairing}];
+
+const ROOM3_TEMPLATES = [{weight: 110, builder: room3_transmutation_plinth}, {weight: 46, builder: room3_trap_gallery}, {weight: 39, builder: room3_false_treasure_stockpile}, {weight: 87, builder: room3_dusty_library}, {weight: 70, builder: room3_air_obelisk}, {weight: 70, builder: room3_illusion_tableau}, {weight: 68, builder: room3_extradimensional_bag}, {weight: 65, builder: room3_illusory_dragon}, {weight: 65, builder: room3_moonstone_reset}, {weight: 62, builder: room3_phase_room}, {weight: 61, builder: room3_memory_bridge}, {weight: 61, builder: room3_chest_prison}, {weight: 59, builder: room3_safe_death_labyrinth}, {weight: 56, builder: room3_lying_sphinx}, {weight: 56, builder: room3_trophy_room}, {weight: 52, builder: room3_living_doors}, {weight: 60, builder: room3_rival_adventurers}, {weight: 58, builder: room3_gravity_lens}, {weight: 56, builder: room3_echoed_future}, {weight: 54, builder: room3_spellmoth_nursery}, {weight: 52, builder: room3_false_rescue}, {weight: 50, builder: room3_return_route_collapse}, {weight: 49, builder: room3_operator_cost}, {weight: 48, builder: room3_planted_evidence}];
+
+const ROOM4_TEMPLATES = [{weight: 102, builder: room4_idol_knockback}, {weight: 94, builder: room4_idol_levitation}, {weight: 106, builder: room4_red_haze}, {weight: 100, builder: room4_water_ritual}, {weight: 87, builder: room4_earth_ritual}, {weight: 95, builder: room4_mad_wizard_body}, {weight: 95, builder: room4_colosseum_bargain}, {weight: 88, builder: room4_moonstone_scramble}, {weight: 86, builder: room4_wall_cultists}, {weight: 81, builder: room4_animated_armor_wizard}, {weight: 66, builder: room4_wild_elemental_chaos}, {weight: 84, builder: room4_arcane_batteries}, {weight: 82, builder: room4_hostage_ritual}, {weight: 80, builder: room4_rival_heist}, {weight: 78, builder: room4_unstable_observatory}, {weight: 76, builder: room4_life_support_throne}, {weight: 72, builder: room4_trial_by_law}, {weight: 74, builder: room4_break_the_pact}, {weight: 70, builder: room4_running_battle}, {weight: 68, builder: room4_choose_next_master}];
+
+const ROOM5_TEMPLATES = [{weight: 102, builder: room5_potion_box}, {weight: 44, builder: room5_curio_cabinet}, {weight: 41, builder: room5_jeweled_reliquary}, {weight: 88, builder: room5_vault_fakeout}, {weight: 68, builder: room5_obsidian_pyramid}, {weight: 67, builder: room5_damaged_guardian}, {weight: 66, builder: room5_skeleton_spellbook}, {weight: 63, builder: room5_scroll_chest}, {weight: 60, builder: room5_illusion_hidden_treasure}, {weight: 55, builder: room5_cursed_iron_box}, {weight: 53, builder: room5_orrery_omen}, {weight: 52, builder: room5_obsidian_sphere}, {weight: 49, builder: room5_bound_weaponsmith}, {weight: 49, builder: room5_deck_card}, {weight: 48, builder: room5_force_maze_treasure}, {weight: 48, builder: room5_blessing_pool}, {weight: 46, builder: room5_fate_loom}, {weight: 44, builder: room5_fire_giant_lab}, {weight: 42, builder: room5_typewriter_oracle}, {weight: 54, builder: room5_sentient_spellbook}, {weight: 52, builder: room5_stasis_apprentice}, {weight: 50, builder: room5_future_map}, {weight: 49, builder: room5_boon_with_cost}, {weight: 51, builder: room5_marked_relic}, {weight: 48, builder: room5_title_deed}, {weight: 50, builder: room5_coverup_archive}, {weight: 49, builder: room5_living_prize}, {weight: 47, builder: room5_seal_or_salvage}];
+
+function generate_tavern_name(rng) {
+  return `The ${choose(rng, TAVERN_ADJECTIVES)} ${choose(rng, TAVERN_NOUNS)}`;
+}
+
+function generate_settlement_name(rng) {
+  let roll = rng.random();
+  if (roll < 0.45) {
+    return choose(rng, SETTLEMENT_NAMES);
+  }
+  if (roll < 0.85) {
+    return `${choose(rng, SETTLEMENT_PREFIXES)}${choose(rng, SETTLEMENT_SUFFIXES)}`;
+  }
+  return `${choose(rng, EASTERN_PREFIXES)}${choose(rng, EASTERN_SUFFIXES)}`;
+}
+
+function generate_resource_mix(rng) {
+  let count = choose(rng, [1, 2, 2, 3, 3, 4]);
+  let picks = [];
+  while ((picks).length < Math.min(count, 3)) {
+    let candidate = choose(rng, LOCAL_RESOURCE_WEIGHTS);
+    if (!picks.includes(candidate)) {
+      picks.push(candidate);
+    }
+  }
+  if (count > (picks).length) {
+    let extras = Array.from(range((count - (picks).length)), (_) => choose(rng, picks));
+    picks.push(...extras);
+  }
+  return (picks).join(", ");
+}
+
+function generate_adventure_frame(rng) {
+  return sentence_join(`${choose(rng, ADVENTURE_THREATS)} ${choose(rng, ADVENTURE_WANTS)} ${choose(rng, ADVENTURE_TARGETS)},`, `${choose(rng, ADVENTURE_OUTCOMES)}.`);
+}
+
+function generate_trick_profile(rng) {
+  let obj = choose(rng, TRICK_OBJECTS);
+  let effect = choose(rng, TRICK_EFFECTS);
+  if (effect === "part missing") {
+    let replacement = choose(rng, ["upon replacement destroys a possession", "upon replacement works for 1d20 days", "and when repaired teleports the nearest creature", "and when repaired dispenses one real reward before going inert"]);
+    return `a ${obj} with a part missing that ${replacement}`;
+  }
+  let article = (("aeiou".includes(effect.slice(0, 1).toLowerCase())) ? "an" : "a");
+  return `${article} ${obj} that ${effect}`;
+}
+
+function generate_treasure_profile(rng) {
+  let category = choose(rng, ["Art", "Jeweled Items", "Goods", "Coins", "Furnishings and Clothing", "Gems", "Special and Magic Items"]);
+  if (category === "Gems") {
+    return `a pouch of ${choose(rng, GEM_TREASURES)} gems`;
+  }
+  if (category === "Art") {
+    return choose(rng, ART_TREASURES);
+  }
+  if (category === "Coins") {
+    return `coinage in tarnished ${choose(rng, METALS)}`;
+  }
+  if (category === "Special and Magic Items") {
+    return choose(rng, MAGICAL_ITEMS);
+  }
+  return choose(rng, ALT_TREASURE_CURIOS);
+}
+
+function generate_featured_npc_profile(rng) {
+  let name = `${choose(rng, NPC_FORENAMES)} ${choose(rng, NPC_SURNAMES)}`;
+  let personality = choose(rng, NPC_PERSONALITIES);
+  let role = choose(rng, NPC_ROLES);
+  let motivation = choose(rng, NPC_MOTIVATIONS);
+  let expertise = choose(rng, NPC_EXPERTISE);
+  let social_role = choose(rng, NPC_SOCIAL_ROLES);
+  let physical_quirk = choose(rng, NPC_PHYSICAL_QUIRKS);
+  let personality_quirk = `${choose(rng, NPC_PERSONALITY_QUIRK_INTENSITY)} ${choose(rng, NPC_PERSONALITY_QUIRK_TRAITS)}`;
+  let pocket_loot = choose(rng, POCKET_LOOT);
+  let summary = `${name}, a ${personality.toLowerCase()} ${role}`;
+  return {summary: summary, motivation: motivation, expertise: expertise, social_role: social_role, physical_quirk: physical_quirk, personality_quirk: personality_quirk, pocket_loot: pocket_loot};
+}
+
+function generate_context(rng) {
+  let artifact = choose(rng, ARCANE_ARTIFACTS);
+  let villain = choose(rng, VILLAINS);
+  let patron = choose(rng, PATRONS);
+  let origin = choose(rng, DUNGEON_ORIGINS);
+  let why_now = choose(rng, WHY_NOWS);
+  let approach = choose(rng, APPROACHES);
+  let rumor = choose(rng, RUMORS);
+  let failure_cost = choose(rng, FAILURE_COSTS);
+  let theme = choose(rng, THEMES);
+  let hard_question = choose(rng, HARD_QUESTIONS);
+  let tavern_name = generate_tavern_name(rng);
+  let settlement_name = generate_settlement_name(rng);
+  let settlement_resources = generate_resource_mix(rng);
+  let settlement_recent_event = choose(rng, LOCAL_RECENT_EVENTS);
+  let adventure_goal = choose(rng, ADVENTURE_GOALS);
+  let side_quest = choose(rng, SIDE_QUESTS);
+  let world_event = choose(rng, WORLD_EVENTS);
+  let adventure_frame = generate_adventure_frame(rng);
+  let dungeon_stocking = choose(rng, DUNGEON_STOCKING);
+  let dungeon_room_type = choose(rng, ROOM_FUNCTIONS);
+  let dungeon_trick = generate_trick_profile(rng);
+  let treasure_profile = generate_treasure_profile(rng);
+  let npc_profile = generate_featured_npc_profile(rng);
+  let hook = sentence_join(`${capitalize(patron)} wants the party to recover ${artifact} before ${villain} can ${choose(rng, ARCANE_SCHEMES)}.`, `The site ${origin}, and now ${why_now}.`, maybe(rng, 0.55, `Locals summarize the wider crisis this way: ${adventure_frame}`));
+  return {hook: hook, escalation: choose(rng, ESCALATIONS), secret: choose(rng, DUNGEON_SECRETS), twist: choose(rng, DUNGEON_TWISTS), objective: choose(rng, DUNGEON_OBJECTIVES), sensory: choose(rng, DUNGEON_SENSORY), npc: npc_profile["summary"], revelation: choose(rng, DUNGEON_REVELATIONS), reward_tie: choose(rng, REWARD_TIES), origin: origin, patron: patron, why_now: why_now, approach: approach, rumor: rumor, failure_cost: failure_cost, theme: theme, hard_question: hard_question, tavern_name: tavern_name, settlement_name: settlement_name, settlement_resources: settlement_resources, settlement_recent_event: settlement_recent_event, adventure_goal: adventure_goal, side_quest: side_quest, world_event: world_event, adventure_frame: adventure_frame, dungeon_stocking: dungeon_stocking, dungeon_room_type: dungeon_room_type, dungeon_trick: dungeon_trick, treasure_profile: treasure_profile, npc_motivation: npc_profile["motivation"], npc_expertise: npc_profile["expertise"], npc_social_role: npc_profile["social_role"], npc_physical_quirk: npc_profile["physical_quirk"], npc_personality_quirk: npc_profile["personality_quirk"], npc_pocket_loot: npc_profile["pocket_loot"]};
+}
+
+function room_addon(room_number, ctx, rng) {
+  if (room_number === 1) {
+    return sentence_join(`The air carries ${ctx.sensory}.`, `Let the threshold communicate the dungeon's core motif: ${ctx.theme}.`, maybe(rng, 0.45, `Architecturally, this approach was once used for ${ctx.dungeon_room_type}.`), maybe(rng, 0.35, `The site's signature oddity is ${ctx.dungeon_trick}.`), maybe(rng, 0.45, `Evidence near the entrance suggests the place ${ctx.origin}.`));
+  }
+  if (room_number === 2) {
+    return sentence_join("Clever magic, tools, or negotiation should work just as well as the intended solution.", `Solving this scene should teach the party how the dungeon judges people, priorities, or truth.`, maybe(rng, 0.4, `This room can also quietly advance the side quest to ${ctx.side_quest}.`), maybe(rng, 0.55, `A useful sign of life here suggests ${ctx.npc}, driven by ${lower_first(ctx.npc_motivation)}.`));
+  }
+  if (room_number === 3) {
+    return sentence_join(`This room should feel like the dungeon pushing back: ${capitalize(ctx.escalation)}.`, `Make the setback feel expensive; if the party loses too much ground, ${ctx.failure_cost}.`, maybe(rng, 0.45, `Run the space like a ${ctx.dungeon_stocking.toLowerCase()} chamber with teeth.`), `One detail here hints that ${ctx.secret}.`);
+  }
+  if (room_number === 4) {
+    return sentence_join(`Winning the scene is easier if the party focuses on how to ${ctx.objective.toLowerCase()}, not just on damage.`, `During the climax, emphasize that ${ctx.twist}.`, maybe(rng, 0.3, `The broader pressure outside the site feels like ${lower_first(ctx.world_event)}.`), `This confrontation should pressure the party to decide ${ctx.hard_question}.`);
+  }
+  return sentence_join(`The reward should launch future play: ${capitalize(ctx.reward_tie)}.`, `The clearest surviving record here reveals that ${ctx.revelation}.`, maybe(rng, 0.55, `A tangible payoff here could be ${ctx.treasure_profile}.`), maybe(rng, 0.4, `The aftermath should make it clear that the site ${ctx.origin}.`));
+}
+
+function enrich_room(room_number, base, ctx, rng) {
+  return sentence_join(base, room_addon(room_number, ctx, rng));
+}
+
+function room0_briefing(ctx, rng) {
+  return sentence_join(`${capitalize(ctx.patron)} sends the party here because ${ctx.why_now}.`, `Before the true entrance is found, the approach is marked by ${ctx.approach}.`, `The common rumor is that ${ctx.rumor}.`, choose(rng, ROOM0_COMPLICATIONS));
+}
+
+function room0_survivor_warning(ctx, rng) {
+  let witness = choose(rng, ["a soot-blackened survivor", "a delirious gravedigger", "a rival explorer with bandaged hands", "an apprentice who escaped and wishes they had not"]);
+  return sentence_join(`The best warning available comes from ${witness}, who insists the site ${ctx.origin}.`, `They beg the party to remember that ${ctx.rumor}.`, `What worries them most is that ${ctx.failure_cost}.`, choose(rng, ROOM0_PROMISES));
+}
+
+function room0_omen(ctx, rng) {
+  let omen = choose(rng, ["the bells in town ring without being touched", "mirrors briefly reflect people a heartbeat too late", "the local dead have begun appearing in shared dreams", "rainwater around the site runs uphill toward the sealed door", "written promises fade from paper by morning", "the stars over the ruin no longer match the season"]);
+  return sentence_join(`Use this opening omen before the dungeon proper: ${omen}.`, `It points back to a place that ${ctx.origin}.`, `The omen matters because ${ctx.why_now}, and failure here means ${ctx.failure_cost}.`, choose(rng, ROOM0_PROMISES));
+}
+
+function room0_competing_claims(ctx, rng) {
+  let claimant = choose(rng, ["a pious local order", "a salvage guild with legal paperwork", "a minor noble's armed retainers", "a rival cabal of mages"]);
+  return sentence_join(`By the time the party arrives, ${claimant} also claims the site and insists on a different plan.`, `One side wants the dungeon opened, another wants it sealed, and neither fully understands that it ${ctx.origin}.`, `This is a good moment to foreshadow the adventure's hardest question: ${ctx.hard_question}.`, choose(rng, ROOM0_COMPLICATIONS));
+}
+
+function room0_tavern_briefing(ctx, rng) {
+  return sentence_join(`The expedition is assembled at ${ctx.tavern_name} in ${ctx.settlement_name}, a settlement currently dealing with a ${ctx.settlement_recent_event} built around ${ctx.settlement_resources}.`, `People at the bar describe the bigger trouble like this: ${ctx.adventure_frame}`, `The official goal is to ${ctx.adventure_goal.toLowerCase()} the central threat, but a local also begs the party to ${ctx.side_quest}.`, `Frame the danger against a wider backdrop of ${lower_first(ctx.world_event)}.`);
+}
+
+function generate_room0(ctx, rng) {
+  return choose_weighted_hook(rng, ctx, ROOM0_TEMPLATES);
+}
+
+function generate_name(rng) {
+  return `The ${choose(rng, DUNGEON_ADJECTIVES)} ${choose(rng, DUNGEON_NOUNS)} of ${choose(rng, VILLAINS)} of ${choose(rng, DOMAINS)}`;
+}
+
+function room1_phantasmal_eyes(rng) {
+  return sentence_join("Scores of phantasmal eyes float in mid-air here, turning in unison to follow the party.", "They do not attack, but every door in the room remains sealed until someone meets their gaze and speaks a true fear aloud.", choose(rng, CLUES));
+}
+
+function room1_air_symbol(rng) {
+  let cult = choose(rng, CULT_ADJECTIVES);
+  let mephit = choose(rng, MEPHITS);
+  return sentence_join("An arcane symbol floats at the center of this room, binding it to the elemental plane of air.", `A ${cult} ${mephit} circles the chamber and attacks anyone who approaches the inner door.`, "Destroying or dispelling the symbol ends the binding and forces the creature back to its home plane.", choose(rng, CLUES));
+}
+
+function room1_gateway(rng) {
+  let material = choose(rng, MATERIALS);
+  return sentence_join(`A gateway of ${material} stands in the center of this room, humming with restrained power.`, "Anyone who attempts to explore the dungeon beyond without first passing through it finds only false corridors and dead ends.", "Those who cross the threshold feel the illusion lift and the true passages open before them.", choose(rng, CLUES));
+}
+
+function room1_gold_dragon(rng) {
+  return sentence_join("A young gold dragon guards this room, sworn to keep the unready from perishing in the dungeon beyond.", "He refuses to let the party pass until they prove themselves capable in honest combat.", "Each adventurer must land at least one telling blow, though the dragon will not kill anyone and heals the worthy once the test is complete.", choose(rng, CLUES));
+}
+
+function room1_time_gate(rng) {
+  return sentence_join(`The entrance to this room can be passed only ${choose(rng, TIME_CONDITIONS)}.`, "At all other times the doorway is present, but has no depth and cannot be crossed by any physical means.", choose(rng, CLUES));
+}
+
+function room1_requirement_gate(rng) {
+  return sentence_join(`The entrance to this room requires ${choose(rng, REQUIREMENTS)} before it will open.`, "Attempts to force the way merely awaken warding sigils that warn the deeper dungeon of intruders.", choose(rng, CLUES));
+}
+
+function room1_mad_wizard_guardian(rng) {
+  let adjective = choose(rng, CREATOR_ADJECTIVES);
+  let caster = choose(rng, CREATOR_CLASSES);
+  return sentence_join(`A ${adjective} ${caster} created an animated armor to guard this room long after its maker's death.`, "The construct attacks any creature that nears the inner door, but ignores anyone who repeats the pass-phrase carved inside its helm.", choose(rng, CLUES));
+}
+
+function room1_statue_sword(rng) {
+  let material = choose(rng, STATUE_MATERIALS);
+  let figure = choose(rng, STATUE_FIGURES);
+  return sentence_join(`A ${material} statue of a ${figure} stands in this room, clutching the shards of a broken rune-carved sword.`, "If the sword is mended, the statue animates and begins shouting a warning loud enough to alert the rest of the dungeon.", choose(rng, CLUES));
+}
+
+function room1_mirror_oath(rng) {
+  return sentence_join("A tall mirror framed in black iron stands where an ordinary inner door should be.", "It does not reflect appearances, only each speaker's stated reason for entering the dungeon.", "The mirror opens only after every visible creature gives a sincere motive or meaningful vow; lies cause the reflected self to step out and bar the way.", choose(rng, CLUES));
+}
+
+function room1_apprentice_ghost(rng) {
+  let familiar = choose(rng, FAMILIARS);
+  return sentence_join("The translucent ghost of a young apprentice drifts nervously through this chamber, trying and failing to complete the same warding gesture over and over.", `A loyal ${familiar} watches from a high ledge and hisses at anyone who threatens the ghost.`, "If the party calms the spirit and helps it finish the gesture, a safer route deeper inside is revealed; if they attack, the room's wards wake at once.", choose(rng, CLUES));
+}
+
+function room1_spellstorm_checkpoint(rng) {
+  let school = choose(rng, SCHOOLS);
+  return sentence_join("A checkpoint arch crackles with unfinished arcane energy, venting a brief storm of sparks and force every few heartbeats.", `Each surge displays a different school of magic, but only the ${school} pulse leaves the path ahead briefly safe.`, "Characters who observe the rhythm, ground the arch, or feed it the right spell can pass without triggering an alarm.", choose(rng, CLUES));
+}
+
+function room1_constellation_lock(rng) {
+  let stars = choose_distinct(rng, ["Serpent", "Crown", "Scholar", "Tower", "Key", "Sword"], 3);
+  return sentence_join("The ceiling of this chamber is a moving night sky, and the inner door bears a disk of silver pins.", `To open it, the party must align the pins to match the passing constellations of the ${stars[0]}, the ${stars[1]}, and the ${stars[2]}.`, "The stars move slowly enough to study, but any random tampering causes an illusory meteor shower and a booming warning deeper in the complex.", choose(rng, CLUES));
+}
+
+function room1_customs_officer(rng) {
+  return sentence_join("A translucent customs officer sits behind a stone lectern beside the inner gate, still performing the same intake ritual centuries after death.", "It does not ask for a password; it asks for purpose, sponsor, and what the party expects to take back out.", "Honest answers, convincing forged papers, or respectful bribery with useful news all work better than violence. If offended, it stamps intruders with a glowing sigil visible deeper inside.", choose(rng, CLUES));
+}
+
+function room1_funeral_offer(rng) {
+  return sentence_join("The sealed arch at the end of this room is covered in names so weathered they can barely be read.", "It opens only for those who leave a token of respect for the dead or speak aloud whom they have come to save, avenge, or bury.", "If the party refuses every gesture of humility and simply forces the seal, the deeper dungeon wakes ready for raiders rather than guests.", choose(rng, CLUES));
+}
+
+function room1_shadow_threshold(rng) {
+  let figure = choose(rng, STATUE_FIGURES);
+  return sentence_join(`A toppled statue of a ${figure} lies across this chamber, and its impossible shadow points at bare wall instead of the obvious doors.`, "The real entrance opens only when a light source is moved so that the statue's shadow touches the hidden seam.", "Characters who keep following the obvious route waste time, attract attention, and learn nothing except that the dungeon dislikes impatience.", choose(rng, CLUES));
+}
+
+function room1_refugee_barricade(rng) {
+  return sentence_join("A frightened cluster of squatters, pilgrims, or escaped servants has barricaded itself in the antechamber before the true dungeon.", "They know one safe custom for entering and one deadly superstition for surviving the first room, but fear being blamed more than they fear the site itself.", "Winning their trust can turn the threshold into a social scene instead of a skirmish and gives the party a reason to care about what happens if they fail.", choose(rng, CLUES));
+}
+
+function room2_locked_sphinx(rng) {
+  let q = choose(rng, QUESTIONS);
+  let a = choose(rng, ANSWERS);
+  let style = choose(rng, ["asks each traveler to pose a riddle in return", "demands an answer before the locks will release", "declares that only a true answer can open the way"]);
+  return sentence_join("As soon as the party enters this room, all the doors shut and lock themselves.", `A sphinx ${style}.`, `Its chosen question is: "${q}"`, `The correct answer is ${a}; any wrong answer triggers a burst of harmless but humiliating magical noise before the sphinx asks again.`);
+}
+
+function room2_locked_acid(rng) {
+  let material = choose(rng, ["green copper", "black iron", "blue glass", "sealed bronze"]);
+  return sentence_join("As soon as the party enters this room, all the doors shut and lock themselves.", `A workbench holds flasks, salts, and a set of instructions for brewing an acid strong enough to dissolve the ${material} door-bars.`, "The recipe is complete, but the ingredients must be combined in the right order.", "A failed attempt produces choking fumes; a successful one opens the way forward.");
+}
+
+function room2_locked_monks(rng) {
+  let metal = choose(rng, METALS);
+  let direction = choose(rng, DIRECTIONS);
+  return sentence_join("As soon as the party enters this room, all the doors shut and lock themselves.", "The room contains a circle of kneeling skeletal monks, each holding a coin stamped with a different rune.", `One coin of ${metal} is hidden beneath the ${direction}most monk.`, "If the coins are arranged into the pattern for the Knock spell, the doors spring open at once.");
+}
+
+function room2_locked_hag_box(rng) {
+  let box = choose(rng, BOX_MATERIALS);
+  return sentence_join("As soon as the party enters this room, all the doors shut and lock themselves.", "A cackling hag lounges on a stool in the middle of the room and says, \"The key is in the box.\"", `There are three nested ${box} boxes, each labeled with a contradictory instruction.`, "Only one sequence of openings reveals the real key; every other choice replaces it with vermin and laughter.");
+}
+
+function room2_locked_scale(rng) {
+  return sentence_join("As soon as the party enters this room, all the doors shut and lock themselves.", "A merchant's scale stands on a dais surrounded by bars of metal and cut gemstones.", "The doors open only when the scale is balanced according to the principle engraved at its base: value, not weight.", "Putting the right objects on each side releases the lock with a bright chime.");
+}
+
+function room2_locked_gemcups(rng) {
+  let gems = rng.sample(GEMS, 4);
+  return sentence_join("As soon as the party enters this room, all the doors shut and lock themselves.", "Four stone cups sit in a row beneath an inscription that reads, \"Seat the treasures from humblest to highest.\"", `Loose gems lie scattered across the floor: ${(gems).join(", ")}.`, "Placing them in order of value opens the exit.");
+}
+
+function room2_chasm_runes(rng) {
+  return sentence_join("There is no floor in this room, only a bottomless chasm.", "Runes drift in the air above the void, glowing one at a time.", "If read in the proper sequence, they conjure a bridge of stone long enough for the whole party to cross.", "A wrong sequence makes the bridge collapse before it reaches the far side.");
+}
+
+function room2_chasm_earthmotes(rng) {
+  return sentence_join("There is no floor in this room, only a bottomless chasm.", "A chain of floating earthmotes hangs over the void, each bearing a lever carved with the same sigil.", "Only one sequence of lever pulls causes the motes to drift together into a safe path.", "Any mistake sends the nearest mote spinning away.");
+}
+
+function room2_tiny_doors(rng) {
+  let animal = choose(rng, SMALL_ANIMALS);
+  return sentence_join("All of the exits from this room are tiny doors, no more than a foot tall.", "An inscription on the floor presents a riddle and promises passage to the one who understands small things.", `Anyone who speaks the right answer is polymorphed into a ${animal} just long enough to slip through the correct door.`, "A wrong answer causes every little door to swap places.");
+}
+
+function room2_force_maze(rng) {
+  let plane = choose(rng, PLANES);
+  return sentence_join("Invisible walls of force divide this chamber into a bewildering maze.", `At its center floats an arcane symbol bound to ${plane}.`, "Careful observation reveals tiny distortions in the dust that mark safe turns.", "If the symbol is damaged or dispelled, the walls vanish and the party can pass freely.");
+}
+
+function room2_mosaic_time(rng) {
+  return sentence_join("A shattered mosaic covers the floor of this room, its missing pieces arranged on nearby shelves.", "Each correct piece fitted into place repairs a little more of the image and strengthens the spell woven through it.", "Inside the chamber only minutes pass, but every failed attempt costs an hour outside.", "Completing the mosaic unlocks the far door.");
+}
+
+function room2_darkness_labels(rng) {
+  let desk = choose(rng, BOX_MATERIALS);
+  let box = choose(rng, BOX_MATERIALS);
+  return sentence_join("This room is flooded with perfect magical darkness, which no light or vision can pierce.", "When the name of an object within the room is spoken, that object glows briefly.", "All other doors are locked, and an inscription says, \"The key is on the desk.\"", `The desk is a ${desk} stand bearing a ${box} box labeled, "The other box." Only by following the chain of labels can the party find the real key.`);
+}
+
+function room2_every_third_word(rng) {
+  return sentence_join("Animated armor stands before each exit from this room, motionless but attentive.", "An inscription explains that the guardians obey spoken commands, though only every third word of any sentence is heard.", "The party must phrase a command whose third, sixth, and ninth words tell the armors exactly what to do.", "Any muddled order causes the constructs to bar the doors more firmly.");
+}
+
+function room2_chess_floor(rng) {
+  return sentence_join("The floor of this room is set out like a chessboard of polished black and white stone.", "A plaque beside the entrance reads, \"Knight to King's Pawn.\"", "Anyone who crosses by moving in the wrong pattern is struck by force and returned to the start.", "Traversing the board by legal knight moves opens the far door.");
+}
+
+function room2_backwards_loop(rng) {
+  return sentence_join("This room appears perfectly ordinary, but any creature that tries to leave by a doorway simply steps back into the chamber from another side.", "The loop continues until someone notices their reflection moving differently in a tarnished mirror on the wall.", "Walking backward through the correct doorway breaks the enchantment and allows the party to advance.");
+}
+
+function room2_living_blackboard(rng) {
+  let school = choose(rng, SCHOOLS);
+  return sentence_join("A wall-sized blackboard covers one side of this room, its chalk diagrams rewriting themselves as the party watches.", `The board presents an unfinished lesson on ${school} and demands that the class complete the final theorem.`, "Any convincing solution works: a spell demonstration, a clever sketch, or a lie good enough to fool the room. Failure causes chalk homunculi to pelt the party and erase their progress.");
+}
+
+function room2_argumentative_door(rng) {
+  let npc = choose(rng, SCHOLARLY_NPCS);
+  return sentence_join("The only exit from this room is a sentient bronze door with a jeweled mouth and spectacularly poor manners.", `It claims it used to serve a renowned ${npc} and refuses to open for anyone it considers intellectually lazy.`, "The party can win it over with gossip, flattery, debate, or proof of magical competence. Attempts to force it only make it summon protective glyphs around its frame.");
+}
+
+function room2_spell_conductors(rng) {
+  let metals = choose_distinct(rng, METALS, 3);
+  return sentence_join("Three waist-high rods of different metals rise from the floor around a sealed crystal door.", `The rods are made of ${metals[0]}, ${metals[1]}, and ${metals[2]}, and arcane current visibly jumps between them.`, "By rotating the rods into the right order and channeling even a trivial spell through the array, the party can power the door. Overloading the lattice showers the room with wild magic sparks and resets the puzzle.");
+}
+
+function room2_portal_balance(rng) {
+  return sentence_join("Two shimmering portals hover over matching circles, yet any creature entering either one simply stumbles back into the room from the other side.", "A plaque reads, 'Equal things may pass; unequal things return.'", "The portals become real only when the weight, intent, or number of travelers on both circles is balanced. Players can solve this with gear, summons, illusions, or by splitting the party for a moment.");
+}
+
+function room2_crime_scene_latch(rng) {
+  return sentence_join("This chamber is preserved as though a magical crime happened here yesterday rather than generations ago: a chalk outline, broken wand, and bloodless drag marks remain untouched.", "The onward seal opens only when the party correctly reconstructs who attacked whom and from which side of the room.", "Blaming the wrong victim wakes a spectral witness that loudly objects; getting it right reveals both the latch and a clue about the dungeon's real history.");
+}
+
+function room2_rank_not_password(rng) {
+  let role = choose(rng, ["custodian", "examiner", "licensed heir", "funerary witness", "containment marshal"]);
+  return sentence_join("A brass-faced automaton blocks the inner door and asks each visitor for rank rather than password.", `It was built to admit only a ${role}, but it can be fooled by forged insignia, impeccable confidence, or proving the previous holder of that office is long dead.`, "Trying to batter past it merely begins a lengthy and surprisingly dangerous disciplinary procedure.");
+}
+
+function room2_funeral_meter(rng) {
+  return sentence_join("The floor tiles here are carved with a repeating prayer meter rather than obvious runes or numbers.", "Crossing safely requires stepping in the rhythm of a funeral verse while avoiding the stressed beats that wake the warded dead beneath the stone.", "Anyone who notices the cadence in nearby inscriptions can guide the rest; anyone who charges ahead learns that the room punishes speed, not ignorance.");
+}
+
+function room2_mirror_pairing(rng) {
+  return sentence_join("Two narrow balconies overlook a shaft with the exit sealed between them, and every mechanism on one side is mirrored on the other.", "The room responds only to opposite or perfectly synchronized actions: one lever must be pulled while another is left untouched, one rune covered while its twin is exposed.", "A familiar, summoned creature, NPC, or split party makes the intended solution easier, but clever use of mage hand, illusions, or improvised counterweights can also satisfy the room.");
+}
+
+function room2_hero_ghost_ritual(rng) {
+  return sentence_join("The ghost of a long-dead hero manifests in this chamber, armored for a war nobody living remembers.", "The way onward stays shut until the party finds the hero's remains elsewhere in the room and performs a respectful burial rite.", "Done properly, the ghost grants a clue, blessing, or safe route before finally resting.");
+}
+
+function room2_scroll_from_elsewhere(rng) {
+  let item = choose(rng, MAGICAL_ITEMS);
+  return sentence_join("A floating scroll sealed with impossible wax hangs above a lectern of blue stone.", "Solving the logic puzzle worked into its margins opens a brief planar aperture and drops a reward through from somewhere else.", `The prize is ${item}, but only if the party solves the riddle before the aperture snaps shut.`);
+}
+
+function room2_cure_the_madman(rng) {
+  return sentence_join("A babbling survivor has been trapped here so long that the room's enchantments now echo through his mind.", "He cannot give straight answers until calmed, cured, or protected from the whispering walls for at least a few minutes.", "Once helped, he reveals one true thing about the dungeon that no inscription spells out plainly.");
+}
+
+function room2_concierge_audience(rng) {
+  return sentence_join("A magical concierge appears beside the inner door and politely insists that visitors state their business, rank, and right to proceed.", "Fighting it is possible but noisy; bluffing, bargaining, or exploiting the bureaucracy built into its orders is much cleaner.", "If convinced, the concierge provides access and one procedural warning about a deeper chamber.");
+}
+
+function room2_snake_fire_path(rng) {
+  return sentence_join("The floor appears to be bare dirt until hundreds of thin venomous snakes begin surfacing and knotting across the room.", "They recoil from open flame, creating shifting safe paths for anyone willing to use light, heat, or controlled fear to guide them.", "A careless solution works once, but a clever one turns the snakes into a living key.");
+}
+
+function room3_transmutation_plinth(rng) {
+  let effect = choose(rng, ["wipes the last hour from the toucher’s memory", "swaps the minds of two random creatures in the room", "erases one prepared spell until the next long rest", "changes every spoken language into meaningless babble for ten minutes"]);
+  return sentence_join("A low stone plinth stands in the center of this room, engraved with shifting transmutation sigils.", `Anyone who touches it ${effect}.`, "The inner door opens only after the plinth has been activated at least once.");
+}
+
+function room3_dusty_library(rng) {
+  let books = choose(rng, BOOK_TYPES);
+  return sentence_join(`This room is a dusty library, its shelves sagging beneath ${books} and layers of gray powder.`, "Disturbing any shelf animates a storm of books that batters intruders and tries to drive them back the way they came.", "Among the flying volumes is one genuine clue to the next room's danger.");
+}
+
+function room3_air_obelisk(rng) {
+  return sentence_join("A slender obelisk of pale stone rises from the center of this chamber, humming with pressure.", "Every attempt to cross the room without first disabling it triggers a violent blast of wind that throws creatures backward.", "The obelisk can be silenced by rotating its four rune-rings into alignment.");
+}
+
+function room3_illusion_tableau(rng) {
+  let scene = choose(rng, RITUAL_SCENES);
+  return sentence_join(`This room appears to contain ${scene}.`, "The scene reacts convincingly to scrutiny, complete with sound, heat, and movement.", "However, it is all an illusion hiding a bare chamber and a concealed crawlspace onward.");
+}
+
+function room3_extradimensional_bag(rng) {
+  return sentence_join("This room appears empty except for a neat circle painted on the floor.", "Any attempt to place or open an extra-dimensional item within the circle causes a violent magical backlash.", "The blast is startling rather than lethal, but it destroys the offending container and throws the party into confusion.");
+}
+
+function room3_illusory_dragon(rng) {
+  let dragon = choose(rng, DRAGONS);
+  let rider = ((dragon === "white dragon") ? "freezing wind" : "caustic poison fog");
+  return sentence_join(`An enormous ${dragon} seems to coil through this room, glaring down at intruders.`, `The creature itself is only an illusion, but the ${rider} that accompanies it is painfully real.`, "Enduring the effect or seeing through the deception reveals a safe path onward.");
+}
+
+function room3_moonstone_reset(rng) {
+  return sentence_join("Moonstones are set into the floor of this room in a careful spiral.", "Every six seconds they pulse with silver light.", "Anyone standing on the wrong stone when the pulse comes is teleported back to the dungeon entrance.", "Following the pulse pattern allows the party to cross safely.");
+}
+
+function room3_phase_room(rng) {
+  let mephit = choose(rng, MEPHITS);
+  return sentence_join("The walls and floor of this room drift in and out of phase with solid stone, as though the chamber cannot decide whether it is real.", `A hostile ${mephit} darts through the surfaces with ease and attacks from impossible angles.`, "Timing movement with the room's stable moments allows the party to corner it and move on.");
+}
+
+function room3_memory_bridge(rng) {
+  let loss = choose(rng, MEMORY_LOSSES);
+  return sentence_join("The party cannot advance further into the dungeon without crossing the chasm that cuts across this room.", "A bridge of dark glass spans the gap.", `Anyone who steps onto the bridge must first sacrifice ${loss}; what is lost returns after a night's rest.`);
+}
+
+function room3_chest_prison(rng) {
+  let mephit = choose(rng, MEPHITS);
+  return sentence_join("An iron chest rests on a dais in the middle of this room, bound in heavy chains.", `Opening it releases a furious ${mephit} that had been imprisoned there by an earlier master of the dungeon.`, "Once the creature is dealt with, the chest contains a clue or key needed later.");
+}
+
+function room3_safe_death_labyrinth(rng) {
+  return sentence_join("Beyond the doorway lies a lethal-looking labyrinth of blades, pits, and spell-laced sigils.", "Any creature slain within the maze reappears alive and unharmed at its entrance, though the experience is agonizingly real.", "The only way through is to accept the danger and learn the path by trial, error, and nerve.");
+}
+
+function room3_lying_sphinx(rng) {
+  let q = choose(rng, QUESTIONS);
+  return sentence_join("A sphinx crouches atop a stone arch in this room and offers to answer any question put to it.", `It speaks confidently and at length, but every answer it gives is a lie. Its favorite topic is: "${q}"`, "Recognizing the deception reveals the hidden lever that opens the next passage.");
+}
+
+function room3_trophy_room(rng) {
+  return sentence_join("This chamber has been arranged as a trophy room, with ancient weapons mounted on velvet-lined walls.", "Touching any displayed item animates several swords at once and sends them whirling through the air.", "A narrow safe route exists between the cases for anyone patient enough to spot it.");
+}
+
+function room3_living_doors(rng) {
+  let voice = choose(rng, DOOR_VOICES);
+  return sentence_join("The doors in this room are alive, each with a carved face that can speak and blink.", `They address intruders in a ${voice} voice and beg not to be opened.`, "Only one is telling the truth; the others are trying to keep the party from finding the real way forward.");
+}
+
+function room3_rival_adventurers(rng) {
+  let rival = choose(rng, ["rival adventuring party", "treasure-hunters from a local guild", "mercenaries in over their heads", "scholars who came unprepared"]);
+  return sentence_join(`The party finds a ${rival} trapped behind a curtain of crackling force in this room.`, "Freeing them earns gratitude, useful information, and a chance at an uneasy alliance; abandoning them means they may reappear later as frightened thieves or bitter opportunists.", "Unfortunately, the prison weakens only when someone stands in the danger zone and draws the room's magical fire.");
+}
+
+function room3_gravity_lens(rng) {
+  let tone = choose(rng, CLOCK_TONES);
+  return sentence_join(`A floating lens of ${tone} crystal turns slowly in mid-air, bending light and gravity together.`, "Every round, one wall becomes the floor until the lens is covered, turned, or attuned. Unsecured objects and creatures tumble accordingly.", "The safe path is obvious only in reflections, making mirrors, polished shields, and patient observation unusually valuable.");
+}
+
+function room3_echoed_future(rng) {
+  return sentence_join("Pale afterimages of the party are already moving around this room, acting out the next few seconds of the future.", "The echoes reveal one looming mistake, one useful shortcut, and one false lead. Determining which is which lets the party avoid a nasty setback.", "If the characters simply ignore the visions, the room springs the version of events they were warned about.");
+}
+
+function room3_spellmoth_nursery(rng) {
+  return sentence_join("This chamber is full of hanging silk cocoons that vibrate whenever magic is cast nearby.", "Inside are translucent spellmoths that feed on charged items, prepared spells, and active enchantments rather than blood.", "The party can sneak, feed the swarm a decoy effect, or fight through a chaotic cloud of winged dispellers to reach the far side.");
+}
+
+function room3_false_rescue(rng) {
+  return sentence_join("A grateful captive in this room begs to be cut free from an elaborate restraint and seems like an obvious reward for surviving the previous challenge.", "The scene is a trap of misunderstanding rather than mechanics: this prisoner is real, pitiable, and absolutely the wrong person to release first.", "Freeing them early changes the dungeon's alert state, while taking a moment to read the restraints reveals who is victim, witness, and danger.");
+}
+
+function room3_return_route_collapse(rng) {
+  return sentence_join("The moment the party claims the apparent prize in this room, the safe route behind them seals with a grinding avalanche of stone and force.", "Nothing here prevents forward progress, but retreat, rest, and easy extraction all become dramatically harder.", "Leave obvious signs that the dungeon expected thieves to turn back here and planned accordingly.");
+}
+
+function room3_operator_cost(rng) {
+  return sentence_join("A great counterweight mechanism opens the next passage and simultaneously keeps this chamber from becoming a killing box of descending blades and shutters.", "Someone must remain at the control station, improvise a substitute weight, or break the machine in a way that creates a new problem later.", "This is a good place to make the party spend time, equipment, or goodwill rather than hit points alone.");
+}
+
+function room3_planted_evidence(rng) {
+  return sentence_join("Among the wreckage of this room lies convincing evidence that the party's patron, one of their allies, or one of the local factions has been lying by omission.", "The discovery comes at the exact wrong time, because reading it fully also triggers the next wave of danger or lets a rival close the distance.", "Whether the evidence is true, framed, or incomplete, progress now costs certainty as well as resources.");
+}
+
+function room3_trap_gallery(rng) {
+  let trap = choose(rng, TRAP_FAMILIES);
+  return sentence_join("This setback is not a single surprise but a whole room designed to reset intruders who solved the previous challenge too confidently.", `The dominant hazard is ${trap}, but the real problem is that interacting with the obvious escape route arms a second layer elsewhere in the room.`, "Treat it as a lesson that the dungeon punishes haste more than ignorance.");
+}
+
+function room3_false_treasure_stockpile(rng) {
+  let curio = choose(rng, ALT_TREASURE_CURIOS);
+  return sentence_join(`A side chamber appears to contain an easy windfall: ${curio}, stacked or displayed just neatly enough to feel suspicious.`, "Touching the stash triggers the room's fail-safe and turns the easiest route forward into the most dangerous one.", "Leave clues that the apparent reward is bait, but not so many that greed never gets a vote.");
+}
+
+function room4_idol_knockback(rng) {
+  let geometry = choose(rng, RITUAL_GEOMETRY);
+  let idol = choose(rng, IDOLS);
+  return sentence_join(`Great ${geometry} ring this room around a central ${idol} carved from black stone.`, "A winged quasit circles the idol and attacks from the air.", "At the end of each round, a pulse of force erupts from the idol and hurls creatures away from the center unless they can cling to cover.");
+}
+
+function room4_idol_levitation(rng) {
+  let geometry = choose(rng, RITUAL_GEOMETRY);
+  let cult = choose(rng, CULT_ADJECTIVES);
+  return sentence_join(`Great ${geometry} ring this room around a hovering idol that thrums with air magic.`, `A band of ${cult} cultists chants from the perimeter and fights anyone who approaches.`, "At the end of each round, the idol tries to levitate every creature nearby and scatter the battle vertically through the chamber.");
+}
+
+function room4_red_haze(rng) {
+  let monster = choose(rng, ["animated armor", "quasit", "imp"]);
+  return sentence_join("A red haze fills this chamber from floor to ceiling, blurring every edge and swallowing missile fire.", `A hostile ${monster} stalks the room and uses the concealment to harry the party.`, "Nonmagical ranged attacks fail automatically until the haze is dispelled by a source of cold.");
+}
+
+function room4_water_ritual(rng) {
+  let mephit = choose(rng, ["ice mephit", "steam mephit", "mud mephit"]);
+  return sentence_join("This room was once the site of a ritual of water, but the rite has gone terribly wrong.", `A vicious ${mephit} of acid-rimed ice bursts from the flooded center and attacks anything that enters.`, "At the end of each round, freezing acid surges across the floor and begins eating away at unattended gear.");
+}
+
+function room4_earth_ritual(rng) {
+  let mephit = choose(rng, ["magma mephit", "dust mephit"]);
+  return sentence_join("This room was once the site of a ritual of earth, but the rite has gone terribly wrong.", `A blade-bodied ${mephit} tears free from the cracked floor and attacks with manic fury.`, "Creatures wounded here find that the cuts refuse ordinary healing until the ritual focus is shattered.");
+}
+
+function room4_mad_wizard_body(rng) {
+  let body = choose(rng, ["rust monster", "harpy", "darkmantle", "cockatrice"]);
+  return sentence_join("This is the lair of a mad wizard, filled with candle-lit worktables, shelves of dusty tomes, and bizarre experiments.", `His fell ritual has already been completed, and he has transferred his spirit into a ${body}.`, "He has all the abilities of his new form and still retains enough spellcasting to make the fight chaotic and unfair.");
+}
+
+function room4_colosseum_bargain(rng) {
+  let foe = choose(rng, ["animated armor champion", "summoned quasit", "pair of clockwork hounds", "bound gladiator spirit"]);
+  return sentence_join("This room resembles a tiny Roman colosseum, complete with tiered seats and an announcer's dais.", `A wizard's projected image offers the party a bargain: defeat the resident ${foe} for a reward and a clear passage onward.`, "If the party attacks the projection instead of playing along, the wizard dumps them by magic into the next level of the dungeon.");
+}
+
+function room4_moonstone_scramble(rng) {
+  let foe = choose(rng, ["quasit", "imp", "animated armor"]);
+  return sentence_join("Moonstones set throughout this room pulse with silver light every six seconds.", `A hostile ${foe} attacks while darting between the glowing stones.`, "At the end of each round, every creature standing on a moonstone is teleported to a different moonstone at random.");
+}
+
+function room4_wall_cultists(rng) {
+  let cultist = choose(rng, CULTISTS);
+  return sentence_join("Furniture, braziers, and writing desks cling to the walls and ceiling of this chamber as though gravity had turned sideways.", `A band of ${cultist} cultists runs along those surfaces and peppers intruders with magic missile.`, "The room's orientation shifts unpredictably whenever one of the wall sigils is broken.");
+}
+
+function room4_animated_armor_wizard(rng) {
+  return sentence_join("This is the lair of a mad wizard, filled with candle-lit worktables, shelves of dusty tomes, and bizarre experiments.", "His fell ritual has already been completed, and he has transferred his spirit into an animated armor.", "The possessed shell fights with tireless precision while the wizard hurls a few remaining spells from within.");
+}
+
+function room4_wild_elemental_chaos(rng) {
+  return sentence_join("A wild elemental vortex churns at the center of this room, shedding sparks, steam, and shards of stone.", "A single mephit emerges from it each round in a different elemental aspect, but it is always the same malicious spirit.", "Whenever its aspect changes, the room erupts with a matching burst of damage.");
+}
+
+function room4_arcane_batteries(rng) {
+  let foe = choose(rng, ["void-touched mage", "renegade artificer", "warped apprentice", "masked ritualist"]);
+  return sentence_join(`A ring of crystal batteries surrounds this chamber's central platform, where a ${foe} channels raw power into a barely controlled spell-engine.`, "The enemy grows more dangerous while the batteries remain active, but each one can be shattered, redirected, or overloaded by clever interaction with the terrain.", "Every destroyed battery changes the battlefield, knocking out cover, opening hazards, or weakening the villain's defenses.");
+}
+
+function room4_hostage_ritual(rng) {
+  return sentence_join("Three suspended victims turn slowly above a ritual circle, each bound by a different school of magic.", "The chamber's guardian attacks immediately, but the real tension comes from choosing which captive to free first and how.", "Breaking the wrong restraint triggers a backlash tailored to its school; breaking all three ends the ritual at once, even if the enemy still stands.");
+}
+
+function room4_rival_heist(rng) {
+  return sentence_join("Just as the final chamber erupts into action, a rival thief swings in from an upper balcony and goes straight for the keystone object the party needs.", "The scene becomes a three-sided scramble between the guardian, the characters, and the thief, who would rather bargain than die.", "If the party focuses only on fighting, the rival may steal the prize and force a chase through collapsing arcane machinery.");
+}
+
+function room4_unstable_observatory(rng) {
+  return sentence_join("This climax takes place inside a shattered observatory whose rotating rings still track a sky no longer present.", "At initiative count 20, a different ring locks into place and changes the encounter: cover moves, gravity tilts, or a beam of starfire cuts across the room.", "Characters who spend actions manipulating the mechanism can turn these effects against the room's defender.");
+}
+
+function room4_life_support_throne(rng) {
+  return sentence_join("The final foe fights from a throne of crystal tubes, rune-fed chains, and gently pulsing reservoirs that are as much life support as regalia.", "Destroying the apparatus weakens the villain immediately, but each broken support also risks killing a hostage, witness, or bound intelligence connected to the same system.", "The room becomes memorable when the party realizes that winning quickly and winning cleanly are not the same choice.");
+}
+
+function room4_trial_by_law(rng) {
+  return sentence_join("A ring of floating tablets records every spoken claim in silver fire as the chamber declares the climax a lawful hearing rather than a battle.", "Violence is possible, but each lie, broken oath, or attack made without standing shifts the room's magic toward the opposition.", "The party can win by fighting, by proving jurisdiction, or by exposing the technical lie that keeps the current master in power.");
+}
+
+function room4_break_the_pact(rng) {
+  return sentence_join("The real climax is interrupting a pact already being finalized between the dungeon's current master and the power beneath it.", "Each round spent attacking the wrong target lets the agreement advance, while actions spent breaking symbols, contradicting promises, or rescuing the offered sacrifice undermine the deal directly.", "If the pact completes, the battle changes from hard to catastrophic, but the transformation is telegraphed clearly enough for sharp players to act on it.");
+}
+
+function room4_running_battle(rng) {
+  return sentence_join("The villain does not make a final stand in one place; they retreat through collapsing catwalks, sealing doors, and half-awakened defenses while carrying the one thing the party actually needs.", "This turns the climax into a pursuit where ranged pressure, battlefield control, and decisive risk-taking matter more than forming a perfect line and trading blows.", "Let each segment of the chase showcase one feature the dungeon has been teaching all along.");
+}
+
+function room4_choose_next_master(rng) {
+  return sentence_join("At the height of the confrontation, the dungeon's own intelligence manifests and offers immediate assistance to anyone willing to become its next recognized master.", "Accepting the bargain grants tactical advantages right away, but it also ties victory to ownership, duty, and future consequences.", "Rejecting the offer may be morally cleaner, yet it leaves the party to win the hard way while the current enemy tries desperately to claim the same privilege first.");
+}
+
+function room5_potion_box(rng) {
+  let count = rng.randint(2, 5);
+  let potions = (rng.sample(POTION_TYPES)).join(", ");
+  return sentence_join(`A small lacquered box contains ${count} stoppered vials: ${potions}.`, "One of the potions quietly introduces itself when uncorked and insists it is perfectly safe.");
+}
+
+function room5_vault_fakeout(rng) {
+  return sentence_join("The vault in this room stands open and appears to have been completely looted.", "Closer inspection reveals a hidden false back concealing a secondary cache of gemstones and old coins.");
+}
+
+function room5_obsidian_pyramid(rng) {
+  let plane = choose(rng, PLANES);
+  return sentence_join("An obsidian pyramid stands on a low dais in the center of this room, each face polished to a mirror shine.", `If a creature places a drop of blood on the proper face, the pyramid opens a one-way path to ${plane} for a few heartbeats.`);
+}
+
+function room5_damaged_guardian(rng) {
+  let item = choose(rng, MAGICAL_ITEMS);
+  return sentence_join("A damaged guardian slumps against the far wall of this room, still trying to protect its charge.", `Once calmed or defeated, it yields ${item} from a compartment in its chest.`);
+}
+
+function room5_skeleton_spellbook(rng) {
+  return sentence_join("The blackened skeleton of a wizard sits at a writing desk in this room, one hand still resting on an open spellbook.", "The book contains useful spells, but also notes explaining what catastrophe destroyed the dungeon's master.");
+}
+
+function room5_scroll_chest(rng) {
+  let count = rng.randint(2, 4);
+  let scroll_type = choose(rng, SCROLL_TYPES);
+  return sentence_join(`An inlaid chest in this room contains ${count} carefully sealed ${scroll_type} scrolls.`, "A ward on the lid preserves them perfectly despite the dungeon's age.");
+}
+
+function room5_illusion_hidden_treasure(rng) {
+  let illusion = choose(rng, ["an ancient stone throne", "a mountain of skulls", "a line of sealed tombs", "a nest of harmless vermin", "a curtain of fire"]);
+  return sentence_join(`A hoard of coins and gemstones is concealed under an illusion of ${illusion}.`);
+}
+
+function room5_cursed_iron_box(rng) {
+  let name = choose(rng, VILLAINS);
+  return sentence_join("A heavy iron box sits on a pedestal in this room, wrapped in chains and cold to the touch.", `It is the phylactery of the lich ${name}, and disturbing it promises both power and future trouble.`);
+}
+
+function room5_orrery_omen(rng) {
+  return sentence_join("A brass orrery turns slowly in the darkness of this room, though no hand or gear seems to move it.", "Studying its impossible motions grants a useful omen about a danger the party will face soon.");
+}
+
+function room5_obsidian_sphere(rng) {
+  return sentence_join("A smooth obsidian sphere rests on a cushion of faded velvet.", "If held over the body of a creature dead less than a minute, it restores that creature to life exactly once.");
+}
+
+function room5_bound_weaponsmith(rng) {
+  let components = (rng.sample(QUEST_COMPONENTS, 3)).join(", ");
+  return sentence_join("This was once the workshop of a master weaponsmith, and his ghost remains bound here by unfinished work.", `If the party listens to his instructions, he explains how to forge a legendary weapon using ${components}.`);
+}
+
+function room5_deck_card(rng) {
+  return sentence_join("In an otherwise empty room, a single card from a Deck of Many Things lies atop a stone plinth.", "Taking it is undeniably tempting and almost certainly dangerous.");
+}
+
+function room5_force_maze_treasure(rng) {
+  let item = choose(rng, MAGICAL_ITEMS);
+  return sentence_join("Invisible walls of force partition this chamber into a maze around a single locked coffer.", `At the center lies ${item}, waiting for anyone clever enough to trace a safe route through the maze.`);
+}
+
+function room5_blessing_pool(rng) {
+  let blessing = choose(rng, BLESSINGS);
+  return sentence_join("A still pool fills the center of this room, reflecting the ceiling as a night sky it does not possess.", `Any creature that drinks from it gains a blessing: ${blessing}.`);
+}
+
+function room5_fate_loom(rng) {
+  let boon = choose(rng, FATE_BOONS);
+  return sentence_join("A loom of silver thread stands in this room, weaving scenes that have not yet occurred.", `Anyone who draws a single thread from the loom gains the ability to ${boon}, once and only once.`);
+}
+
+function room5_fire_giant_lab(rng) {
+  return sentence_join("This room was once the alchemical workshop of a fire giant, and its shelves still hold cracked crucibles and scorched glass.", "Among the debris is a surviving draught of potent magic, carefully sealed against the heat.");
+}
+
+function room5_typewriter_oracle(rng) {
+  return sentence_join("A black iron typewriter sits alone on a desk in this room, a clean sheet already rolled into place.", "Once per character, it will type a truthful answer to a single question, though the machine always sounds impatient.");
+}
+
+function room5_sentient_spellbook(rng) {
+  let school = choose(rng, SCHOOLS);
+  return sentence_join(`An intelligent spellbook bound in dark blue leather waits on a pedestal, its pages turning by themselves to favorite passages on ${school}.`, "It offers one useful secret or spell formula immediately, but only if the party agrees to carry it out of the dungeon and let it choose who may read it next.", "Refusing the bargain is safe; accepting it creates a new ally, problem, or both.");
+}
+
+function room5_stasis_apprentice(rng) {
+  return sentence_join("A survivor from the dungeon's fall hangs in a crystal coffin of stopped time, eyes wide and very much alive.", "Releasing them provides first-hand answers about the complex and a grateful NPC, but doing so also lets the final containment spell begin to fail.", "The party must decide whether the information and moral victory are worth the immediate complication.");
+}
+
+function room5_future_map(rng) {
+  return sentence_join("Pinned to a drafting table is a self-updating map that redraws itself to show places of magical significance near the party's current location.", "At first it reveals only this dungeon, but once claimed it slowly expands to point toward the next secret site, planar crossing, or hidden patron.", "It is not especially valuable as coin, but it is an excellent campaign accelerant.");
+}
+
+function room5_boon_with_cost(rng) {
+  let boon = choose(rng, ["learn a spell they do not yet have slots to cast once", "erase one curse, geas, or magical mark", "ask the room a single truthful question about the future", "recover every spent Hit Die as silver fire fills their lungs"]);
+  let cost = choose(rng, ["their name briefly appears in the dreams of an interested archmage", "one door somewhere else in the world quietly unlocks", "a harmless but unmistakable sigil appears on their shadow for a month", "they leave behind a perfect arcane fingerprint that can be tracked later"]);
+  return sentence_join("A final font of condensed magic swirls in a crystal basin, waiting for someone willing to take a risk.", `Drinking from it lets one creature ${boon}.`, `The magic is real and generous, but it also ensures that ${cost}.`);
+}
+
+function room5_marked_relic(rng) {
+  let item = choose(rng, MAGICAL_ITEMS);
+  return sentence_join(`The true reward is ${item}, suspended inside a web of silver sigils that catalog every hand that touches it.`, "Claiming it grants immediate value, but the bearer also becomes legible to former owners, rival scholars, and anything else attuned to the same arcane registry.", "This is an excellent ending if the prize should matter right away and create trouble later.");
+}
+
+function room5_title_deed(rng) {
+  return sentence_join("Instead of portable wealth, the final coffer contains immaculate documents proving legal ownership of the ruin, its hidden approaches, and a surrounding parcel of land nobody sane wants.", "The papers are genuine, enforceable, and politically explosive in the wrong hands.", "Victory here can therefore make the party rich in leverage long before it makes them rich in coin.");
+}
+
+function room5_coverup_archive(rng) {
+  return sentence_join("A protected archive in the last chamber holds letters, expense ledgers, and witness statements proving that powerful people funded the dungeon for reasons never admitted publicly.", "The information is worth more than most hoards, but only if the party can decide whom to trust with it and survive the attention it brings.", "Use this reward when the best sequel hook is scandal, blackmail, or a sudden need for allies.");
+}
+
+function room5_living_prize(rng) {
+  let prize = choose(rng, ["a talking bronze head with perfect memory", "an oracle-child sealed in amber", "a saint's dream preserved in a crystal lung", "the last lawful heir of a forgotten office kept alive by stasis"]);
+  return sentence_join(`The reward is not an object but ${prize}.`, "Freeing or carrying it out of the dungeon solves one immediate problem and creates several deeply personal new ones.", "The chamber should make the players ask whether rescue, custody, secrecy, or publicity counts as the real prize.");
+}
+
+function room5_seal_or_salvage(rng) {
+  return sentence_join("The final mechanism gives the party a clear, consequential choice: seal the dungeon safely, strip it for reusable magic, or leave it functional for someone else to claim later.", "Each option offers a different reward profile in coin, goodwill, and future risk, and the room provides enough evidence for the party to understand that difference.", "Treat this as the moment where the meaning of victory becomes explicit rather than assumed.");
+}
+
+function room5_curio_cabinet(rng) {
+  let curios = (choose_distinct(rng, ALT_TREASURE_CURIOS, 3)).join(", ");
+  return sentence_join("A lacquered cabinet of shallow drawers survives intact against the far wall, each drawer lined in faded velvet.", `Inside are collector-worthy curios: ${curios}.`, "One piece is merely valuable, one is personally revealing, and one is the clue that makes the whole dungeon make better sense in hindsight.");
+}
+
+function room5_jeweled_reliquary(rng) {
+  let art = choose(rng, ART_TREASURES);
+  let gem = choose(rng, GEM_TREASURES);
+  return sentence_join(`A sealed reliquary of chased silver contains ${art} cushioned in dustless silk.`, `Hidden beneath it is a second compartment holding loose ${gem} gems intended to fund whoever was meant to carry the object away.`, "This is a strong ending when the party deserves both a clear payday and a lore object with social consequences.");
+}
+
+function generate_dungeon(rng, motif = "Arcane", level = null) {
+  let dungeon_level = ((level !== null) ? level : rng.randint(1, 20));
+  let ctx = generate_context(rng);
+  let room_0 = generate_room0(ctx, rng);
+  let room_1 = enrich_room(1, choose_weighted(rng, ROOM1_TEMPLATES), ctx, rng);
+  let room_2 = enrich_room(2, choose_weighted(rng, ROOM2_TEMPLATES), ctx, rng);
+  let room_3 = enrich_room(3, choose_weighted(rng, ROOM3_TEMPLATES), ctx, rng);
+  let room_4 = enrich_room(4, choose_weighted(rng, ROOM4_TEMPLATES), ctx, rng);
+  let room_5 = enrich_room(5, choose_weighted(rng, ROOM5_TEMPLATES), ctx, rng);
+  return {dungeon_name: generate_name(rng), dungeon_level: dungeon_level, motif: motif, adventure_hook: ctx.hook, hook_patron: ctx.patron, dungeon_origin: ctx.origin, hook_why_now: ctx.why_now, hook_approach: ctx.approach, hook_rumor: ctx.rumor, hook_failure_cost: ctx.failure_cost, hook_theme: ctx.theme, hard_question: ctx.hard_question, settlement_name: ctx.settlement_name, settlement_tavern: ctx.tavern_name, settlement_resources: ctx.settlement_resources, settlement_recent_event: ctx.settlement_recent_event, adventure_goal: ctx.adventure_goal, adventure_frame: ctx.adventure_frame, side_quest: ctx.side_quest, world_event: ctx.world_event, dungeon_stocking: ctx.dungeon_stocking, dungeon_room_type: ctx.dungeon_room_type, dungeon_trick: ctx.dungeon_trick, dungeon_treasure_profile: ctx.treasure_profile, dungeon_escalation: ctx.escalation, dungeon_secret: ctx.secret, featured_npc: ctx.npc, featured_npc_motivation: ctx.npc_motivation, featured_npc_expertise: ctx.npc_expertise, featured_npc_social_role: ctx.npc_social_role, featured_npc_physical_quirk: ctx.npc_physical_quirk, featured_npc_personality_quirk: ctx.npc_personality_quirk, featured_npc_pocket_loot: ctx.npc_pocket_loot, climax_objective: ctx.objective, signature_twist: ctx.twist, revelation: ctx.revelation, reward_tie: ctx.reward_tie, room_0: room_0, room_1: room_1, room_2: room_2, room_3: room_3, room_4: room_4, room_5: room_5};
+}
+
+function format_dungeon_text(dungeon) {
+  return ([dungeon["dungeon_name"], `Level ${dungeon["dungeon_level"]} — Motif: ${dungeon["motif"]}`, "", `Hook: ${dungeon["adventure_hook"]}`, `Patron / Sponsor: ${dungeon["hook_patron"]}`, `Dungeon Origin: ${dungeon["dungeon_origin"]}`, `Why Now: ${dungeon["hook_why_now"]}`, `Approach Detail: ${dungeon["hook_approach"]}`, `Rumor: ${dungeon["hook_rumor"]}`, `Failure Cost: ${dungeon["hook_failure_cost"]}`, `Core Theme: ${dungeon["hook_theme"]}`, `Hard Question: ${dungeon["hard_question"]}`, "", `Settlement: ${dungeon["settlement_name"]}`, `Tavern: ${dungeon["settlement_tavern"]}`, `Local Resources: ${dungeon["settlement_resources"]}`, `Recent Local Event: ${dungeon["settlement_recent_event"]}`, `Adventure Frame: ${dungeon["adventure_frame"]}`, `Adventure Goal Seed: ${dungeon["adventure_goal"]}`, `Side Quest: ${dungeon["side_quest"]}`, `World Event Backdrop: ${dungeon["world_event"]}`, "", `Dungeon Stocking: ${dungeon["dungeon_stocking"]}`, `Baseline Room Function: ${dungeon["dungeon_room_type"]}`, `Signature Trick Profile: ${dungeon["dungeon_trick"]}`, `Treasure Profile: ${dungeon["dungeon_treasure_profile"]}`, `Escalation: ${dungeon["dungeon_escalation"]}`, `Secret: ${dungeon["dungeon_secret"]}`, "", `Featured NPC: ${dungeon["featured_npc"]}`, `NPC Motivation: ${dungeon["featured_npc_motivation"]}`, `NPC Expertise: ${dungeon["featured_npc_expertise"]}`, `NPC Social Role: ${dungeon["featured_npc_social_role"]}`, `NPC Physical Quirk: ${dungeon["featured_npc_physical_quirk"]}`, `NPC Personality Quirk: ${dungeon["featured_npc_personality_quirk"]}`, `NPC Pocket Loot: ${dungeon["featured_npc_pocket_loot"]}`, "", `Climax Objective: ${dungeon["climax_objective"]}`, `Signature Twist: ${dungeon["signature_twist"]}`, `Revelation: ${dungeon["revelation"]}`, `Reward Tie-In: ${dungeon["reward_tie"]}`, "", `Room 0 (Hook / Framing Scene): ${dungeon["room_0"]}`, "", `Room 1 (Entrance / Guardian): ${dungeon["room_1"]}`, "", `Room 2 (Puzzle / Roleplay): ${dungeon["room_2"]}`, "", `Room 3 (Setback / Twist): ${dungeon["room_3"]}`, "", `Room 4 (Climax): ${dungeon["room_4"]}`, "", `Room 5 (Reward / Revelation): ${dungeon["room_5"]}`]).join("\n");
+}
+
+    let lastRows = [];
+    let lastText = "";
+    let lastJson = "";
+    let lastSeedLabel = "random";
+
+    function escapeHtml(text) {
+      return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function toCsvValue(value) {
+      const text = value == null ? "" : String(value);
+      if (/[",\n]/.test(text)) {
+        return '"' + text.replace(/"/g, '""') + '"';
+      }
+      return text;
+    }
+
+    function rowsToCsv(rows) {
+      if (!rows.length) return "";
+      const fields = Object.keys(rows[0]);
+      const lines = [fields.join(",")];
+      for (const row of rows) {
+        lines.push(fields.map((field) => toCsvValue(row[field])).join(","));
+      }
+      return lines.join("\n");
+    }
+
+    function download(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function renderOutput(rows, view) {
+      const output = document.getElementById("output");
+      if (!rows.length) {
+        output.innerHTML = '<div class="empty">No dungeons were generated.</div>';
+        return;
+      }
+
+      if (view === "json") {
+        const payload = rows.length === 1 ? rows[0] : rows;
+        output.innerHTML = `
+          <div class="card">
+            <div class="card-head">JSON Output</div>
+            <pre>${escapeHtml(JSON.stringify(payload, null, 2))}</pre>
+          </div>
+        `;
+        return;
+      }
+
+      output.innerHTML = rows.map((row, index) => {
+        const prefix = rows.length > 1 ? `=== Dungeon ${index + 1} ===
+` : "";
+        return `
+          <div class="card">
+            <div class="card-head">${escapeHtml(row.dungeon_name)}</div>
+            <pre>${escapeHtml(prefix + format_dungeon_text(row))}</pre>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function generateAll() {
+      const count = Math.max(1, Math.min(100, Number(document.getElementById("count").value) || 1));
+      const motif = document.getElementById("motif").value.trim() || "Arcane";
+      const levelRaw = document.getElementById("level").value.trim();
+      const seedRaw = document.getElementById("seed").value.trim();
+      const view = document.getElementById("view").value;
+
+      const level = levelRaw === "" ? null : Math.max(1, Math.min(20, Number(levelRaw) || 1));
+      const seed = seedRaw === "" ? null : Number(seedRaw);
+      const rng = new RNG(seed);
+      const rows = Array.from({ length: count }, () => generate_dungeon(rng, motif, level));
+
+      lastRows = rows;
+      lastSeedLabel = seedRaw === "" ? "random" : seedRaw;
+      lastText = rows.map((row, index) => {
+        const prefix = rows.length > 1 ? `=== Dungeon ${index + 1} ===
+` : "";
+        return prefix + format_dungeon_text(row);
+      }).join("\n\n");
+      lastJson = JSON.stringify(rows.length === 1 ? rows[0] : rows, null, 2);
+
+      renderOutput(rows, view);
+      document.getElementById("meta").textContent = `${count} dungeon${count === 1 ? "" : "s"} • motif: ${motif} • seed: ${lastSeedLabel}${level == null ? " • level: random" : ` • level: ${level}`}`;
+      document.getElementById("summaryPill").textContent = `Generated ${count}`;
+      document.getElementById("downloadTextBtn").disabled = false;
+      document.getElementById("downloadJsonBtn").disabled = false;
+      document.getElementById("downloadCsvBtn").disabled = false;
+    }
+
+    document.getElementById("generateBtn").addEventListener("click", generateAll);
+    document.getElementById("downloadTextBtn").addEventListener("click", () => {
+      if (!lastRows.length) return;
+      download("five_room_dungeons.txt", lastText, "text/plain;charset=utf-8");
+    });
+    document.getElementById("downloadJsonBtn").addEventListener("click", () => {
+      if (!lastRows.length) return;
+      download("five_room_dungeons.json", lastJson, "application/json;charset=utf-8");
+    });
+    document.getElementById("downloadCsvBtn").addEventListener("click", () => {
+      if (!lastRows.length) return;
+      download("five_room_dungeons.csv", rowsToCsv(lastRows), "text/csv;charset=utf-8");
+    });
+    document.getElementById("view").addEventListener("change", () => renderOutput(lastRows, document.getElementById("view").value));
+
+    generateAll();
+  </script>
+</body>
+</html>
